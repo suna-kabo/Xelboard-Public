@@ -1,0 +1,241 @@
+import { describe, it, expect } from "vitest";
+import {
+  computeAdrPct,
+  computeDirectionBreakdown,
+  computeEma,
+  computeRsi,
+  computeTagBreakdown,
+  computeTradeMetrics,
+  computePortfolioSummary,
+  type DailyBar,
+} from "./trade-math";
+import type { TradeRow } from "@/db/schema";
+
+function makeTrade(overrides: Partial<TradeRow> = {}): TradeRow {
+  return {
+    id: "t-1",
+    ticker: "NVDA",
+    broker: "IBKR",
+    direction: "LONG",
+    status: "OPEN",
+    entryStrategy: "Breakout",
+    entryThesis: "",
+    entryDate: new Date("2026-12-01T14:30:00Z"),
+    exitDate: null,
+    entryPrice: 100,
+    exitPrice: null,
+    openShares: 100,
+    totalEntryShares: 100,
+    realizedPnl: 0,
+    stopLossPrice: 96,
+    initialStopLossPrice: 96,
+    currentPrice: 112,
+    entryAdrPct: 4.0,
+    currentAdrPct: 4.2,
+    ema9: 106,
+    ema10: 105,
+    ema20: 101,
+    ema50: 95,
+    sma200: 85,
+    rsi14: 68,
+    nextEarningsDate: null,
+    sector: "Semiconductors",
+    executionGrade: "A",
+    disciplineTags: [],
+    disciplineNotes: "",
+    telemetryUpdatedAt: null,
+    createdAt: new Date("2026-12-01T14:30:00Z"),
+    updatedAt: new Date("2026-12-01T14:30:00Z"),
+    ...overrides,
+  };
+}
+
+const defaultSettings = {
+  accountEquity: 100000,
+  trailEma: "10",
+  firstTrimR: 3,
+};
+
+describe("computeAdrPct", () => {
+  it("computes 20-day ADR% as average of (high-low)/low * 100", () => {
+    const bars: DailyBar[] = Array.from({ length: 20 }, (_, i) => ({
+      date: `2026-11-${String(i + 1).padStart(2, "0")}`,
+      open: 100,
+      high: 105,
+      low: 100,
+      close: 103,
+      volume: 1_000_000,
+    }));
+    expect(computeAdrPct(bars, 20)).toBeCloseTo(5.0, 5);
+  });
+
+  it("returns null when fewer than period bars exist", () => {
+    const bars: DailyBar[] = [
+      { date: "2026-12-01", open: 100, high: 104, low: 100, close: 102, volume: 100 },
+    ];
+    expect(computeAdrPct(bars, 20)).toBeNull();
+  });
+});
+
+describe("computeEma and computeRsi", () => {
+  it("computes EMA accurately for trending closes", () => {
+    const closes = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+    const ema = computeEma(closes, 5);
+    expect(ema).not.toBeNull();
+    expect(ema!).toBeGreaterThan(16);
+    expect(ema!).toBeLessThan(19);
+  });
+
+  it("returns 100 RSI on strictly rising series", () => {
+    const closes = Array.from({ length: 20 }, (_, i) => 100 + i);
+    expect(computeRsi(closes, 14)).toBe(100);
+  });
+});
+
+describe("computeTradeMetrics", () => {
+  it("computes LONG RR, Risk %, Stop-Loss ADR %, and Ready to Trim status", () => {
+    const trade = makeTrade();
+    const metrics = computeTradeMetrics(
+      trade,
+      defaultSettings,
+      new Date("2026-12-08T14:30:00Z")
+    );
+
+    expect(metrics.holdDays).toBe(7);
+    expect(metrics.pnlDollar).toBeCloseTo(1200, 4);
+    expect(metrics.pnlPct).toBeCloseTo(12, 4);
+    expect(metrics.rr).toBeCloseTo(3.0, 4);
+    expect(metrics.riskDollar).toBeCloseTo(400, 4);
+    expect(metrics.riskPct).toBeCloseTo(0.4, 4);
+    expect(metrics.openRiskPct).toBeCloseTo(0.4, 4);
+    // Stop distance at entry is 4%, entryAdrPct is 4.0% -> stopLossAdrPct = 100% of 1 ADR
+    expect(metrics.stopLossAdrPct).toBeCloseTo(100, 4);
+    expect(metrics.exitStatus).toBe("Ready to Trim");
+  });
+
+  it("drops openRiskPct to 0 and activates Trail Active once stop is moved to breakeven and trail EMA > entry", () => {
+    const trade = makeTrade({
+      stopLossPrice: 100,
+      initialStopLossPrice: 96,
+      ema10: 105,
+    });
+    const metrics = computeTradeMetrics(trade, defaultSettings);
+    expect(metrics.openRiskPct).toBe(0);
+    expect(metrics.rr).toBeCloseTo(3.0, 4);
+    expect(metrics.exitStatus).toBe("Trail Active");
+  });
+
+  it("computes SHORT direction metrics accurately", () => {
+    const shortTrade = makeTrade({
+      direction: "SHORT",
+      entryPrice: 100,
+      stopLossPrice: 104,
+      initialStopLossPrice: 104,
+      currentPrice: 92,
+      openShares: 100,
+      totalEntryShares: 100,
+      entryAdrPct: 4.0,
+      ema10: 102,
+    });
+    const metrics = computeTradeMetrics(shortTrade, defaultSettings);
+    expect(metrics.pnlDollar).toBeCloseTo(800, 4);
+    expect(metrics.pnlPct).toBeCloseTo(8, 4);
+    expect(metrics.rr).toBeCloseTo(2.0, 4);
+    expect(metrics.stopDistancePct).toBeCloseTo(((104 - 92) / 92) * 100, 3);
+    expect(metrics.openRiskPct).toBeCloseTo(0.4, 4);
+    expect(metrics.exitStatus).toBe("Initial Risk");
+  });
+
+  it("returns null for RR and Risk % when stop-loss is missing", () => {
+    const noStop = makeTrade({
+      stopLossPrice: null,
+      initialStopLossPrice: null,
+    });
+    const metrics = computeTradeMetrics(noStop, defaultSettings);
+    expect(metrics.rr).toBeNull();
+    expect(metrics.riskPct).toBeNull();
+    expect(metrics.stopLossAdrPct).toBeNull();
+    expect(metrics.exitStatus).toBe("No Stop");
+  });
+});
+
+describe("computePortfolioSummary", () => {
+  it("sums open heat excluding breakeven positions and computes expectancy", () => {
+    const openRiskTrade = makeTrade({ id: "t-open-1", stopLossPrice: 96 });
+    const financedTrade = makeTrade({
+      id: "t-open-2",
+      stopLossPrice: 101,
+      initialStopLossPrice: 96,
+    });
+    const closedWin = makeTrade({
+      id: "t-closed-1",
+      status: "CLOSED",
+      openShares: 0,
+      exitPrice: 116,
+      realizedPnl: 1600,
+      exitDate: new Date("2026-12-05T14:30:00Z"),
+    });
+    const closedLoss = makeTrade({
+      id: "t-closed-2",
+      status: "CLOSED",
+      openShares: 0,
+      exitPrice: 96,
+      realizedPnl: -400,
+      exitDate: new Date("2026-12-04T14:30:00Z"),
+    });
+
+    const enriched = [openRiskTrade, financedTrade, closedWin, closedLoss].map(
+      (t) => ({
+        ...t,
+        metrics: computeTradeMetrics(t, defaultSettings),
+      })
+    );
+
+    const summary = computePortfolioSummary(enriched);
+    expect(summary.openCount).toBe(2);
+    expect(summary.financedCount).toBe(1);
+    expect(summary.totalOpenHeatPct).toBeCloseTo(0.4, 4);
+    expect(summary.winRate).toBeCloseTo(50, 4);
+    expect(summary.expectancyR).toBeCloseTo(1.5, 4);
+    expect(summary.profitFactor).toBeCloseTo(4.0, 4);
+  });
+
+  it("computes discipline tag and direction breakdowns for closed trades", () => {
+    const longWin = makeTrade({
+      id: "c1",
+      direction: "LONG",
+      status: "CLOSED",
+      openShares: 0,
+      exitPrice: 112,
+      realizedPnl: 1200,
+      disciplineTags: ["Followed Plan"],
+    });
+    const shortLoss = makeTrade({
+      id: "c2",
+      direction: "SHORT",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      stopLossPrice: 104,
+      initialStopLossPrice: 104,
+      exitPrice: 106,
+      realizedPnl: -600,
+      disciplineTags: ["FOMO"],
+    });
+
+    const enriched = [longWin, shortLoss].map((t) => ({
+      ...t,
+      metrics: computeTradeMetrics(t, defaultSettings),
+    }));
+
+    const byTag = computeTagBreakdown(enriched);
+    expect(byTag).toHaveLength(2);
+    expect(byTag.find((r) => r.key === "Followed Plan")?.avgR).toBeCloseTo(3.0, 4);
+    expect(byTag.find((r) => r.key === "FOMO")?.avgR).toBeCloseTo(-1.5, 4);
+
+    const byDir = computeDirectionBreakdown(enriched);
+    expect(byDir).toHaveLength(2);
+    expect(byDir.find((r) => r.key === "LONG")?.winRate).toBe(100);
+    expect(byDir.find((r) => r.key === "SHORT")?.winRate).toBe(0);
+  });
+});

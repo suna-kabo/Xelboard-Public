@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { verifySyncToken } from "@/lib/auth";
+import { ingestBrokerFills } from "@/lib/sync-service";
+
+const syncPayloadSchema = z.object({
+  broker: z.enum(["IBKR", "Futu"]),
+  fills: z.array(
+    z.object({
+      externalFillId: z.string().min(1),
+      broker: z.enum(["IBKR", "Futu"]),
+      ticker: z.string().min(1),
+      side: z.enum(["BUY", "SELL"]),
+      quantity: z.number().positive(),
+      price: z.number().positive(),
+      commission: z.number().min(0).optional(),
+      executedAt: z.string().datetime(),
+    })
+  ),
+});
+
+export async function POST(request: NextRequest) {
+  if (!verifySyncToken(request.headers.get("authorization"))) {
+    return NextResponse.json({ error: "Invalid sync token." }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = syncPayloadSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid sync payload.", issues: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const result = await ingestBrokerFills({
+      brokerLabel: parsed.data.broker,
+      incomingFills: parsed.data.fills.map((f) => ({
+        ...f,
+        executedAt: new Date(f.executedAt),
+      })),
+      fetchTelemetry: true,
+      useDemoPresets: false,
+    });
+
+    return NextResponse.json({ ok: true, ...result });
+  } catch {
+    return NextResponse.json(
+      { error: "Sync ingestion failed." },
+      { status: 500 }
+    );
+  }
+}
