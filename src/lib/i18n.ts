@@ -2,7 +2,7 @@ export type Locale = "en" | "zh";
 
 export const MESSAGES = {
   en: {
-    appName: "Swing Ledger",
+    appName: "Xelboard",
     tabs: {
       positions: "Positions",
       journal: "Journal",
@@ -115,7 +115,7 @@ export const MESSAGES = {
     },
   },
   zh: {
-    appName: "Swing Ledger",
+    appName: "Xelboard",
     tabs: {
       positions: "Positions",
       journal: "Journal",

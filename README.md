@@ -1,4 +1,4 @@
-# Swing Ledger
+# Xelboard
 
 A cloud-ready US equities & ETF swing-trading journal with deterministic R-multiple & ADR risk math, local-only broker sync (IBKR & Futu), and a server-side BYOK AI exit execution & entry review agent.
 
@@ -43,7 +43,7 @@ When `OWNER_PASSWORD` is unset in local development, the default password is `jo
    - `AI_BASE_URL` — e.g. `https://generativelanguage.googleapis.com/v1beta/openai`
    - `AI_API_KEY` — Your server-side AI API key
    - `AI_MODEL` — e.g. `gemini-2.5-flash`
-3. On your phone, open the Vercel URL, sign in, and choose **Add to Home Screen** (Safari iOS / Chrome Android) to install Swing Ledger as a standalone PWA.
+3. On your phone, open the Vercel URL, sign in, and choose **Add to Home Screen** (Safari iOS / Chrome Android) to install Xelboard as a standalone PWA.
 
 ---
 

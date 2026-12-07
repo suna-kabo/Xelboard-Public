@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Swing Ledger",
-    short_name: "Swing Ledger",
+    name: "Xelboard",
+    short_name: "Xelboard",
     description:
       "Swing trading journal with round-trip broker sync, deterministic R-multiple & ADR risk math, and AI exit execution.",
     start_url: "/",

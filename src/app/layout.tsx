@@ -14,13 +14,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Swing Ledger — Trading Journal & Exit Execution",
+  title: "Xelboard — Trading Journal & Exit Execution",
   description:
     "Swing trading journal with round-trip broker sync, deterministic R-multiple & ADR risk math, and exit execution workflow.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Swing Ledger",
+    title: "Xelboard",
   },
   icons: {
     icon: "/icon.svg",

@@ -96,7 +96,7 @@ export default function LoginPage() {
             />
           </svg>
           <div>
-            <h1 className="text-base font-semibold tracking-tight">Swing Ledger</h1>
+            <h1 className="text-base font-semibold tracking-tight">Xelboard</h1>
             <p className="text-xs text-[var(--ink-secondary)]">
               Private owner workspace
             </p>
@@ -136,7 +136,7 @@ export default function LoginPage() {
             className="w-full py-2 px-4 rounded-md text-sm font-medium bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition flex items-center justify-center gap-2 disabled:opacity-60"
           >
             {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            {submitting ? "Signing in..." : "Unlock Journal"}
+            {submitting ? "Signing in..." : "Unlock Xelboard"}
           </button>
         </form>
       </motion.div>
