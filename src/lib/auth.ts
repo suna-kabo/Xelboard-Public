@@ -4,8 +4,15 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 function getAuthSecret(): string {
   const configured = process.env.AUTH_SECRET?.trim();
   if (configured) return configured;
+
+  // Derive a stable per-deployment HMAC secret when only OWNER_PASSWORD is set
+  const ownerPw = process.env.OWNER_PASSWORD?.trim();
+  if (ownerPw) {
+    return `xelboard-v1:${ownerPw}:${process.env.DATABASE_URL ?? ""}`;
+  }
+
   if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET is required in production.");
+    throw new Error("AUTH_SECRET or OWNER_PASSWORD is required in production.");
   }
   return "dev-local-auth-secret-change-me";
 }

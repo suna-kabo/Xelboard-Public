@@ -197,6 +197,17 @@ describe("ai-exit-agent", () => {
     expect(parsedBody.reasoning).toEqual({ effort: "none" });
   });
 
+  it("auto-configures OpenRouter when only an sk-or-* AI_API_KEY is provided", () => {
+    delete process.env.AI_BASE_URL;
+    delete process.env.AI_MODEL;
+    process.env.AI_API_KEY = "sk-or-v1-only-key-test";
+
+    const status = getAiConfigStatus();
+    expect(status.configured).toBe(true);
+    expect(status.providerHost).toBe("openrouter.ai");
+    expect(status.models[0]).toBe("nvidia/nemotron-3.5-lightning:free");
+  });
+
   it("throws AiAgentError when all candidate models fail", async () => {
     process.env.AI_BASE_URL = "https://api.openai.com/v1";
     process.env.AI_API_KEY = "sk-test";

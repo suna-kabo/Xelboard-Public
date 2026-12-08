@@ -52,10 +52,14 @@ export const aiReviewOutputSchema = z.object({
 export type AiReviewOutput = z.infer<typeof aiReviewOutputSchema>;
 
 function readAiEnv() {
-  const baseUrl = (
-    process.env.AI_BASE_URL?.trim() || "https://api.openai.com/v1"
-  ).replace(/\/+$/, "");
   const apiKey = process.env.AI_API_KEY?.trim() || "";
+  const explicitBaseUrl = process.env.AI_BASE_URL?.trim();
+  const baseUrl = (
+    explicitBaseUrl ||
+    (apiKey.startsWith("sk-or-")
+      ? "https://openrouter.ai/api/v1"
+      : "https://api.openai.com/v1")
+  ).replace(/\/+$/, "");
   const rawModels = (process.env.AI_MODEL?.trim() || "")
     .split(",")
     .map((m) => m.trim())
@@ -138,7 +142,8 @@ async function callChatCompletionWithRotation<T>(options: {
           Authorization: `Bearer ${apiKey}`,
           ...(isOpenRouter
             ? {
-                "HTTP-Referer": "https://xelboard.vercel.app",
+                "HTTP-Referer":
+                  process.env.JOURNAL_APP_URL?.trim() || "https://xelboard.vercel.app",
                 "X-Title": "Xelboard",
               }
             : {}),

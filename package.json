@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
+    "setup": "node scripts/init-env.mjs",
     "sync:brokers": "tsx scripts/sync-brokers.ts",
     "sync:futu": "python scripts/sync-futu.py"
   },
