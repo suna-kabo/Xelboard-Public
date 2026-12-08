@@ -1,9 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import { MESSAGES, type Locale } from "@/lib/i18n";
+import { formatMoney, type DisplayCurrency } from "@/lib/format";
 
 type ThemeMode = "light" | "dark";
 
@@ -12,6 +13,9 @@ interface AppPrefsContextValue {
   toggleTheme: () => void;
   locale: Locale;
   toggleLocale: () => void;
+  currency: DisplayCurrency;
+  toggleCurrency: () => void;
+  money: (value: number | null | undefined, signed?: boolean) => string;
   t: (typeof MESSAGES)[Locale];
 }
 
@@ -20,6 +24,7 @@ const AppPrefsContext = createContext<AppPrefsContextValue | null>(null);
 export function Providers({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [locale, setLocale] = useState<Locale>("en");
+  const [currency, setCurrency] = useState<DisplayCurrency>("USD");
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("journal-theme");
@@ -31,6 +36,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const savedLocale = window.localStorage.getItem("journal-locale");
     if (savedLocale === "en" || savedLocale === "zh") {
       setLocale(savedLocale);
+    }
+
+    const savedCurrency = window.localStorage.getItem("journal-currency");
+    if (savedCurrency === "USD" || savedCurrency === "HKD") {
+      setCurrency(savedCurrency);
     }
   }, []);
 
@@ -51,6 +61,20 @@ export function Providers({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const toggleCurrency = () => {
+    setCurrency((prev) => {
+      const next: DisplayCurrency = prev === "USD" ? "HKD" : "USD";
+      window.localStorage.setItem("journal-currency", next);
+      return next;
+    });
+  };
+
+  const money = useCallback(
+    (value: number | null | undefined, signed = false) =>
+      formatMoney(value, signed, currency),
+    [currency]
+  );
+
   return (
     <AppPrefsContext.Provider
       value={{
@@ -58,6 +82,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
         toggleTheme,
         locale,
         toggleLocale,
+        currency,
+        toggleCurrency,
+        money,
         t: MESSAGES[locale],
       }}
     >

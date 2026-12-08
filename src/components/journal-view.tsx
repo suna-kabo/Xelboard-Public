@@ -8,7 +8,6 @@ import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
 import {
   formatDateShort,
-  formatMoney,
   formatPct,
   formatPrice,
   formatR,
@@ -26,7 +25,7 @@ export function JournalView({
   onSelectTrade,
   onOpenNewTrade,
 }: JournalViewProps) {
-  const { t } = useAppPrefs();
+  const { t, money } = useAppPrefs();
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [directionFilter, setDirectionFilter] = useState<"ALL" | "LONG" | "SHORT">("ALL");
   const [query, setQuery] = useState("");
@@ -98,7 +97,7 @@ export function JournalView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter ticker or setup..."
+              placeholder={t.journal.searchPlaceholder}
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md surface-panel focus:outline-none focus:border-[var(--ink-primary)]"
             />
           </div>
@@ -122,18 +121,20 @@ export function JournalView({
           <table className="w-full text-left border-collapse min-w-[1160px]">
             <thead>
               <tr className="border-b hairline-border text-xs text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/60">
-                <th className="py-3 px-4 font-medium">Ticker</th>
-                <th className="py-3 px-3 font-medium">Strategy</th>
-                <th className="py-3 px-3 font-medium">Entry → Exit Date</th>
-                <th className="py-3 px-3 font-medium">Entry → Current / Exit</th>
-                <th className="py-3 px-3 font-medium">Stop-Loss</th>
-                <th className="py-3 px-3 font-medium">Position Size</th>
-                <th className="py-3 px-3 font-medium">Risk %</th>
-                <th className="py-3 px-3 font-medium">Stop ADR %</th>
-                <th className="py-3 px-3 font-medium">ADR %</th>
-                <th className="py-3 px-3 font-medium">RR · P&L</th>
-                <th className="py-3 px-3 font-medium">Hold</th>
-                <th className="py-3 px-4 font-medium text-right">Grade / Status</th>
+                <th className="py-3 px-4 font-medium">{t.journal.colTicker}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colStrategy}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colDates}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colPrices}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colStopLoss}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colPosSize}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colRiskPct}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colStopAdr}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colAdr}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colRrPnl}</th>
+                <th className="py-3 px-3 font-medium">{t.journal.colHold}</th>
+                <th className="py-3 px-4 font-medium text-right">
+                  {t.journal.colGradeStatus}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y hairline-border">
@@ -166,7 +167,9 @@ export function JournalView({
                     </td>
                     <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap text-[var(--ink-secondary)]">
                       {formatDateShort(tr.entryDate)} →{" "}
-                      {tr.status === "CLOSED" ? formatDateShort(tr.exitDate) : "Open"}
+                      {tr.status === "CLOSED"
+                        ? formatDateShort(tr.exitDate)
+                        : t.journal.open}
                     </td>
                     <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
                       {formatPrice(tr.entryPrice)} →{" "}
@@ -185,10 +188,10 @@ export function JournalView({
                     <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
                       <div className="font-medium">
                         {formatPct(tr.metrics.positionSizePct, 1)} ·{" "}
-                        {formatMoney(tr.metrics.positionValue)}
+                        {money(tr.metrics.positionValue)}
                       </div>
                       <div className="text-[11px] text-[var(--ink-secondary)]">
-                        {activeShares} shares
+                        {activeShares} {t.columns.sharesUnit}
                       </div>
                     </td>
                     <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
@@ -205,12 +208,13 @@ export function JournalView({
                         {formatR(tr.metrics.rr)}
                       </div>
                       <div>
-                        {formatMoney(tr.metrics.pnlDollar, true)} (
+                        {money(tr.metrics.pnlDollar, true)} (
                         {formatPct(tr.metrics.pnlPct, 1, true)})
                       </div>
                     </td>
                     <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
-                      {tr.metrics.holdDays}d
+                      {tr.metrics.holdDays}
+                      {t.columns.daysUnit}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">

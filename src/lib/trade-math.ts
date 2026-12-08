@@ -375,35 +375,261 @@ export interface AnalyticsGroupRow {
   count: number;
   winRate: number;
   avgR: number | null;
+  avgSizePct: number | null;
+  avgHoldDays: number | null;
   totalPnl: number;
 }
 
-function aggregateClosedTrades(
-  trades: EnrichedTrade[],
-  extractKeys: (trade: EnrichedTrade) => string[]
-): AnalyticsGroupRow[] {
+export interface AnalyticsTradeLike {
+  id: string;
+  ticker: string;
+  direction: string;
+  status: string;
+  entryDate: string | Date;
+  exitDate: string | Date | null;
+  entryAdrPct: number | null;
+  currentAdrPct: number | null;
+  realizedPnl: number;
+  entryStrategy: string;
+  executionGrade: string | null;
+  disciplineTags: string[];
+  metrics: ComputedTradeMetrics;
+}
+
+export interface EquityCurvePoint {
+  label: string;
+  date: string;
+  ticker: string;
+  tradePnl: number;
+  cumulativePnl: number;
+}
+
+export interface DetailedAnalytics {
+  tradeCount: number;
+  closedCount: number;
+  openCount: number;
+  winCount: number;
+  lossCount: number;
+  expectancyR: number | null;
+  winRate: number | null;
+  profitFactor: number | null;
+  avgWinR: number | null;
+  avgLossR: number | null;
+  avgWinDollar: number | null;
+  avgLossDollar: number | null;
+  totalPnl: number;
+  totalRealizedPnl: number;
+  totalUnrealizedPnl: number;
+  largestWinDollar: number | null;
+  largestLossDollar: number | null;
+  avgPositionSizePct: number | null;
+  avgPositionValue: number | null;
+  avgHoldDays: number | null;
+  avgWinHoldDays: number | null;
+  avgLossHoldDays: number | null;
+  avgStopLossAdrPct: number | null;
+  avgStopDistancePct: number | null;
+  avgRiskPct: number | null;
+  avgAdrPct: number | null;
+  maxWinStreak: number;
+  maxLossStreak: number;
+  rDistribution: Array<{ bucket: string; count: number }>;
+  equityCurve: EquityCurvePoint[];
+}
+
+function mean(values: Array<number | null | undefined>): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const v of values) {
+    if (v != null && Number.isFinite(v)) {
+      sum += v;
+      count += 1;
+    }
+  }
+  return count > 0 ? sum / count : null;
+}
+
+function getTradePnl(trade: AnalyticsTradeLike): number | null {
+  return trade.status === "CLOSED" ? trade.realizedPnl : trade.metrics.pnlDollar;
+}
+
+function toTimestamp(value: string | Date | null | undefined): number {
+  if (!value) return 0;
+  const d = typeof value === "string" ? new Date(value) : value;
+  const t = d.getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+export function computeDetailedAnalytics(
+  trades: AnalyticsTradeLike[]
+): DetailedAnalytics {
   const closed = trades.filter((t) => t.status === "CLOSED");
+  const open = trades.filter((t) => t.status === "OPEN");
+
+  // Use closed trades for win/loss/expectancy/streak when closed trades exist;
+  // otherwise fall back to open mark-to-market trades when filtered exclusively to OPEN.
+  const perfSet = closed.length > 0 || open.length === 0 ? closed : open;
+
+  const pnls = perfSet
+    .map((t) => ({ trade: t, pnl: getTradePnl(t) }))
+    .filter((item): item is { trade: AnalyticsTradeLike; pnl: number } => item.pnl != null);
+
+  const winners = pnls.filter((p) => p.pnl > 0);
+  const losers = pnls.filter((p) => p.pnl < 0);
+
+  const winRate = pnls.length > 0 ? (winners.length / pnls.length) * 100 : null;
+  const expectancyR = mean(perfSet.map((t) => t.metrics.rr));
+  const avgWinR = mean(winners.map((w) => w.trade.metrics.rr));
+  const avgLossR = mean(losers.map((l) => l.trade.metrics.rr));
+  const avgWinDollar = mean(winners.map((w) => w.pnl));
+  const avgLossDollar = mean(losers.map((l) => l.pnl));
+
+  const grossProfit = winners.reduce((acc, w) => acc + w.pnl, 0);
+  const grossLoss = Math.abs(losers.reduce((acc, l) => acc + l.pnl, 0));
+  const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : null;
+
+  const totalRealizedPnl = closed.reduce((acc, t) => acc + t.realizedPnl, 0);
+  const totalUnrealizedPnl = open.reduce(
+    (acc, t) => acc + (t.metrics.pnlDollar ?? 0),
+    0
+  );
+  const totalPnl = trades.reduce((acc, t) => acc + (getTradePnl(t) ?? 0), 0);
+
+  const largestWinDollar =
+    winners.length > 0 ? Math.max(...winners.map((w) => w.pnl)) : null;
+  const largestLossDollar =
+    losers.length > 0 ? Math.min(...losers.map((l) => l.pnl)) : null;
+
+  // Sizing, hold days, and stop discipline cover all filtered trades
+  const avgPositionSizePct = mean(trades.map((t) => t.metrics.positionSizePct));
+  const avgPositionValue = mean(trades.map((t) => t.metrics.positionValue));
+  const avgHoldDays = mean(trades.map((t) => t.metrics.holdDays));
+  const avgWinHoldDays = mean(winners.map((w) => w.trade.metrics.holdDays));
+  const avgLossHoldDays = mean(losers.map((l) => l.trade.metrics.holdDays));
+  const avgStopLossAdrPct = mean(trades.map((t) => t.metrics.stopLossAdrPct));
+  const avgStopDistancePct = mean(trades.map((t) => t.metrics.stopDistancePct));
+  const avgRiskPct = mean(trades.map((t) => t.metrics.riskPct));
+  const avgAdrPct = mean(trades.map((t) => t.currentAdrPct ?? t.entryAdrPct));
+
+  const orderedPerf = [...pnls].sort(
+    (a, b) =>
+      toTimestamp(a.trade.exitDate ?? a.trade.entryDate) -
+      toTimestamp(b.trade.exitDate ?? b.trade.entryDate)
+  );
+
+  let curWin = 0;
+  let curLoss = 0;
+  let maxWinStreak = 0;
+  let maxLossStreak = 0;
+  let runningPnl = 0;
+  const equityCurve: EquityCurvePoint[] = [];
+
+  for (const item of orderedPerf) {
+    if (item.pnl > 0) {
+      curWin += 1;
+      curLoss = 0;
+      if (curWin > maxWinStreak) maxWinStreak = curWin;
+    } else if (item.pnl < 0) {
+      curLoss += 1;
+      curWin = 0;
+      if (curLoss > maxLossStreak) maxLossStreak = curLoss;
+    } else {
+      curWin = 0;
+      curLoss = 0;
+    }
+
+    runningPnl += item.pnl;
+    const rawDate = item.trade.exitDate ?? item.trade.entryDate;
+    const dateIso = new Date(toTimestamp(rawDate)).toISOString().slice(0, 10);
+    equityCurve.push({
+      label: `${item.trade.ticker} (${dateIso.slice(5)})`,
+      date: dateIso,
+      ticker: item.trade.ticker,
+      tradePnl: item.pnl,
+      cumulativePnl: runningPnl,
+    });
+  }
+
+  const perfRs = perfSet
+    .map((t) => t.metrics.rr)
+    .filter((r): r is number => r != null);
+
+  const rDistribution = R_BUCKETS.map((b) => ({
+    bucket: b.label,
+    count: perfRs.filter(b.match).length,
+  }));
+
+  return {
+    tradeCount: trades.length,
+    closedCount: closed.length,
+    openCount: open.length,
+    winCount: winners.length,
+    lossCount: losers.length,
+    expectancyR,
+    winRate,
+    profitFactor,
+    avgWinR,
+    avgLossR,
+    avgWinDollar,
+    avgLossDollar,
+    totalPnl,
+    totalRealizedPnl,
+    totalUnrealizedPnl,
+    largestWinDollar,
+    largestLossDollar,
+    avgPositionSizePct,
+    avgPositionValue,
+    avgHoldDays,
+    avgWinHoldDays,
+    avgLossHoldDays,
+    avgStopLossAdrPct,
+    avgStopDistancePct,
+    avgRiskPct,
+    avgAdrPct,
+    maxWinStreak,
+    maxLossStreak,
+    rDistribution,
+    equityCurve,
+  };
+}
+
+export function aggregateAnalyticsGroup(
+  trades: AnalyticsTradeLike[],
+  extractKeys: (trade: AnalyticsTradeLike) => string[],
+  closedOnly = true
+): AnalyticsGroupRow[] {
+  const source = closedOnly
+    ? trades.filter((t) => t.status === "CLOSED")
+    : trades;
   const buckets = new Map<
     string,
-    { count: number; wins: number; rSum: number; rCount: number; totalPnl: number }
+    {
+      count: number;
+      wins: number;
+      rVals: Array<number | null>;
+      sizeVals: Array<number | null>;
+      holdVals: number[];
+      totalPnl: number;
+    }
   >();
 
-  for (const tr of closed) {
+  for (const tr of source) {
+    const pnl = getTradePnl(tr) ?? 0;
     for (const key of extractKeys(tr)) {
       const cur = buckets.get(key) ?? {
         count: 0,
         wins: 0,
-        rSum: 0,
-        rCount: 0,
+        rVals: [],
+        sizeVals: [],
+        holdVals: [],
         totalPnl: 0,
       };
       cur.count += 1;
-      if (tr.realizedPnl > 0) cur.wins += 1;
-      if (tr.metrics.rr != null) {
-        cur.rSum += tr.metrics.rr;
-        cur.rCount += 1;
-      }
-      cur.totalPnl += tr.realizedPnl;
+      if (pnl > 0) cur.wins += 1;
+      cur.rVals.push(tr.metrics.rr);
+      cur.sizeVals.push(tr.metrics.positionSizePct);
+      cur.holdVals.push(tr.metrics.holdDays);
+      cur.totalPnl += pnl;
       buckets.set(key, cur);
     }
   }
@@ -413,18 +639,28 @@ function aggregateClosedTrades(
       key,
       count: s.count,
       winRate: (s.wins / s.count) * 100,
-      avgR: s.rCount > 0 ? s.rSum / s.rCount : null,
+      avgR: mean(s.rVals),
+      avgSizePct: mean(s.sizeVals),
+      avgHoldDays: mean(s.holdVals),
       totalPnl: s.totalPnl,
     }))
     .sort((a, b) => b.count - a.count);
 }
 
-export function computeTagBreakdown(trades: EnrichedTrade[]): AnalyticsGroupRow[] {
-  return aggregateClosedTrades(trades, (t) =>
-    t.disciplineTags.length > 0 ? t.disciplineTags : ["Untagged"]
+export function computeTagBreakdown(
+  trades: AnalyticsTradeLike[],
+  closedOnly = true
+): AnalyticsGroupRow[] {
+  return aggregateAnalyticsGroup(
+    trades,
+    (t) => (t.disciplineTags.length > 0 ? t.disciplineTags : ["Untagged"]),
+    closedOnly
   );
 }
 
-export function computeDirectionBreakdown(trades: EnrichedTrade[]): AnalyticsGroupRow[] {
-  return aggregateClosedTrades(trades, (t) => [t.direction]);
+export function computeDirectionBreakdown(
+  trades: AnalyticsTradeLike[],
+  closedOnly = true
+): AnalyticsGroupRow[] {
+  return aggregateAnalyticsGroup(trades, (t) => [t.direction], closedOnly);
 }

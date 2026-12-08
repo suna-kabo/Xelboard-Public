@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeAdrPct,
+  computeDetailedAnalytics,
   computeDirectionBreakdown,
   computeEma,
   computeRsi,
@@ -9,6 +10,7 @@ import {
   computePortfolioSummary,
   type DailyBar,
 } from "./trade-math";
+import { formatMoney } from "./format";
 import type { TradeRow } from "@/db/schema";
 
 function makeTrade(overrides: Partial<TradeRow> = {}): TradeRow {
@@ -237,5 +239,75 @@ describe("computePortfolioSummary", () => {
     expect(byDir).toHaveLength(2);
     expect(byDir.find((r) => r.key === "LONG")?.winRate).toBe(100);
     expect(byDir.find((r) => r.key === "SHORT")?.winRate).toBe(0);
+  });
+
+  it("computes detailed analytics including avg sizing, avg hold days, avg stop ADR, streaks, and HKD formatting", () => {
+    const win1 = makeTrade({
+      id: "d1",
+      ticker: "AAPL",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 110,
+      totalEntryShares: 100, // $10,000 -> 10% of $100k
+      stopLossPrice: 96,
+      initialStopLossPrice: 96,
+      entryAdrPct: 4.0,
+      realizedPnl: 1000,
+      entryDate: new Date("2026-12-01T14:30:00Z"),
+      exitDate: new Date("2026-12-03T14:30:00Z"), // 2d
+    });
+    const win2 = makeTrade({
+      id: "d2",
+      ticker: "MSFT",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 200,
+      exitPrice: 212,
+      totalEntryShares: 100, // $20,000 -> 20% of $100k
+      stopLossPrice: 196, // 2% stop on 4% ADR -> 50% ADR
+      initialStopLossPrice: 196,
+      entryAdrPct: 4.0,
+      realizedPnl: 1200,
+      entryDate: new Date("2026-12-02T14:30:00Z"),
+      exitDate: new Date("2026-12-06T14:30:00Z"), // 4d
+    });
+    const loss1 = makeTrade({
+      id: "d3",
+      ticker: "TSLA",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 150,
+      exitPrice: 144,
+      totalEntryShares: 100, // $15,000 -> 15% of $100k
+      stopLossPrice: 144,
+      initialStopLossPrice: 144,
+      entryAdrPct: 4.0,
+      realizedPnl: -600,
+      entryDate: new Date("2026-12-04T14:30:00Z"),
+      exitDate: new Date("2026-12-07T14:30:00Z"), // 3d
+    });
+
+    const enriched = [win1, win2, loss1].map((t) => ({
+      ...t,
+      metrics: computeTradeMetrics(t, defaultSettings),
+    }));
+
+    const detailed = computeDetailedAnalytics(enriched);
+    expect(detailed.avgPositionSizePct).toBeCloseTo(15, 4);
+    expect(detailed.avgPositionValue).toBeCloseTo(15000, 4);
+    expect(detailed.avgHoldDays).toBeCloseTo(3, 4);
+    expect(detailed.avgWinHoldDays).toBeCloseTo(3, 4);
+    expect(detailed.avgLossHoldDays).toBeCloseTo(3, 4);
+    expect(detailed.avgStopLossAdrPct).toBeCloseTo(83.333, 2);
+    expect(detailed.maxWinStreak).toBe(2);
+    expect(detailed.maxLossStreak).toBe(1);
+    expect(detailed.largestWinDollar).toBeCloseTo(1200, 4);
+    expect(detailed.largestLossDollar).toBeCloseTo(-600, 4);
+    expect(detailed.equityCurve).toHaveLength(3);
+    expect(detailed.equityCurve[2].cumulativePnl).toBeCloseTo(1600, 4);
+
+    expect(formatMoney(100, true, "HKD")).toBe("+HK$778.00");
+    expect(formatMoney(-100, false, "USD")).toBe("-$100.00");
   });
 });

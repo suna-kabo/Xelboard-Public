@@ -22,7 +22,7 @@ export function ConnectionsView({
   onRunDemoSync,
   syncingDemo,
 }: ConnectionsViewProps) {
-  const { t } = useAppPrefs();
+  const { t, currency, money } = useAppPrefs();
   const [accountEquity, setAccountEquity] = useState(String(settings.accountEquity));
   const [defaultRiskPct, setDefaultRiskPct] = useState(String(settings.defaultRiskPct));
   const [firstTrimR, setFirstTrimR] = useState(String(settings.firstTrimR));
@@ -128,6 +128,11 @@ export function ConnectionsView({
           <div>
             <label className="block text-xs text-[var(--ink-secondary)] mb-1">
               {t.connections.accountEquity}
+              {currency === "HKD" && Number.isFinite(Number(accountEquity)) && (
+                <span className="ml-2 font-mono-num text-[var(--ink-primary)]">
+                  ≈ {money(Number(accountEquity))}
+                </span>
+              )}
             </label>
             <input
               type="number"
@@ -201,11 +206,15 @@ export function ConnectionsView({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono-num">
           <div className="surface-elevated rounded-md p-3">
-            <span className="text-[var(--ink-secondary)] block">Provider Host</span>
+            <span className="text-[var(--ink-secondary)] block">
+              {t.ai.providerHost}
+            </span>
             <span>{aiStatus?.providerHost ?? "—"}</span>
           </div>
           <div className="surface-elevated rounded-md p-3">
-            <span className="text-[var(--ink-secondary)] block">Primary Model</span>
+            <span className="text-[var(--ink-secondary)] block">
+              {t.ai.primaryModel}
+            </span>
             <span>{aiStatus?.model ?? "—"}</span>
           </div>
         </div>
@@ -241,10 +250,10 @@ export function ConnectionsView({
             <table className="w-full text-left text-xs font-mono-num">
               <thead>
                 <tr className="border-b hairline-border text-[var(--ink-secondary)]">
-                  <th className="py-2.5 px-4 font-medium">Date</th>
-                  <th className="py-2.5 px-4 font-medium">Broker</th>
-                  <th className="py-2.5 px-4 font-medium">Fills</th>
-                  <th className="py-2.5 px-4 font-medium">Message</th>
+                  <th className="py-2.5 px-4 font-medium">{t.connections.colDate}</th>
+                  <th className="py-2.5 px-4 font-medium">{t.connections.colBroker}</th>
+                  <th className="py-2.5 px-4 font-medium">{t.connections.colFills}</th>
+                  <th className="py-2.5 px-4 font-medium">{t.connections.colMessage}</th>
                 </tr>
               </thead>
               <tbody className="divide-y hairline-border">

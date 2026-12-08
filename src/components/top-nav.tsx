@@ -24,7 +24,8 @@ export function TopNav({
   onSignOut,
   openCount,
 }: TopNavProps) {
-  const { theme, toggleTheme, locale, toggleLocale, t } = useAppPrefs();
+  const { theme, toggleTheme, locale, toggleLocale, currency, toggleCurrency, t } =
+    useAppPrefs();
 
   const tabs: Array<{ id: ActiveTab; label: string; count?: number }> = [
     { id: "positions", label: t.tabs.positions, count: openCount },
@@ -40,7 +41,7 @@ export function TopNav({
           type="button"
           onClick={() => onSelectTab("positions")}
           className="flex items-center gap-2.5 shrink-0 rounded-md px-1.5 py-1 hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition"
-          title="Go to Positions"
+          title={t.actions.goPositions}
         >
           <svg
             width="20"
@@ -131,9 +132,18 @@ export function TopNav({
 
           <button
             type="button"
+            onClick={toggleCurrency}
+            className="px-2 py-1.5 text-xs font-mono-num rounded-md surface-panel text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] active:scale-[0.98] transition"
+            title={t.actions.switchCurrency}
+          >
+            {currency}
+          </button>
+
+          <button
+            type="button"
             onClick={toggleLocale}
             className="px-2 py-1.5 text-xs font-mono-num rounded-md surface-panel text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] active:scale-[0.98] transition"
-            title="Switch language"
+            title={t.actions.switchLang}
           >
             {locale === "en" ? "繁中" : "EN"}
           </button>
@@ -141,7 +151,8 @@ export function TopNav({
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label="Toggle theme"
+            aria-label={t.actions.toggleTheme}
+            title={t.actions.toggleTheme}
             className="p-1.5 rounded-md surface-panel text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] active:scale-[0.98] transition"
           >
             {theme === "dark" ? (

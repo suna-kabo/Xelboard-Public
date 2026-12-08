@@ -1,13 +1,22 @@
-export function formatMoney(value: number | null | undefined, signed = false): string {
+export type DisplayCurrency = "USD" | "HKD";
+export const USD_TO_HKD = 7.78;
+
+export function formatMoney(
+  value: number | null | undefined,
+  signed = false,
+  currency: DisplayCurrency = "USD"
+): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  const abs = Math.abs(value);
+  const converted = currency === "HKD" ? value * USD_TO_HKD : value;
+  const symbol = currency === "HKD" ? "HK$" : "$";
+  const abs = Math.abs(converted);
   const formatted = abs.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  if (value < 0) return `-$${formatted}`;
-  if (signed && value > 0) return `+$${formatted}`;
-  return `$${formatted}`;
+  if (converted < 0) return `-${symbol}${formatted}`;
+  if (signed && converted > 0) return `+${symbol}${formatted}`;
+  return `${symbol}${formatted}`;
 }
 
 export function formatPrice(value: number | null | undefined): string {

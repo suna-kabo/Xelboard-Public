@@ -7,7 +7,6 @@ import type { EnrichedTradeDto, PortfolioSummary, SettingsRow } from "@/types/jo
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
 import {
-  formatMoney,
   formatPct,
   formatPrice,
   formatR,
@@ -42,7 +41,7 @@ export function PositionsView({
   onRefreshTrade,
   refreshingId,
 }: PositionsViewProps) {
-  const { t } = useAppPrefs();
+  const { t, money } = useAppPrefs();
   const openTrades = trades.filter((tr) => tr.status === "OPEN");
 
   const investedDollar = openTrades.reduce(
@@ -74,7 +73,7 @@ export function PositionsView({
             {t.summary.accountValue}
           </div>
           <div className="mt-1 text-xl font-semibold font-mono-num">
-            {formatMoney(settings.accountEquity)}
+            {money(settings.accountEquity)}
           </div>
         </div>
 
@@ -87,7 +86,7 @@ export function PositionsView({
               summary.totalUnrealizedPnl
             )}`}
           >
-            {formatMoney(summary.totalUnrealizedPnl, true)}
+            {money(summary.totalUnrealizedPnl, true)}
           </div>
         </div>
 
@@ -100,7 +99,7 @@ export function PositionsView({
               summary.totalRealizedPnl
             )}`}
           >
-            {formatMoney(summary.totalRealizedPnl, true)}
+            {money(summary.totalRealizedPnl, true)}
           </div>
         </div>
 
@@ -133,7 +132,7 @@ export function PositionsView({
               {t.summary.allocation}
             </span>
             <span className="font-mono-num text-[var(--ink-secondary)]">
-              {formatMoney(investedDollar)} / {formatMoney(settings.accountEquity)}
+              {money(investedDollar)} / {money(settings.accountEquity)}
             </span>
           </div>
 
@@ -265,7 +264,7 @@ export function PositionsView({
                           {formatR(trade.metrics.rr)}
                         </div>
                         <div className={`mt-1 text-xs ${pnlColor}`}>
-                          {formatMoney(trade.metrics.pnlDollar, true)} (
+                          {money(trade.metrics.pnlDollar, true)} (
                           {formatPct(trade.metrics.pnlPct, 2, true)})
                         </div>
                       </td>
@@ -273,12 +272,13 @@ export function PositionsView({
                       <td className="py-3.5 px-4 font-mono-num text-xs">
                         <div className="text-sm font-medium">
                           {formatPct(trade.metrics.positionSizePct, 1)} ·{" "}
-                          {formatMoney(trade.metrics.positionValue)} ·{" "}
-                          {trade.openShares} shares
+                          {money(trade.metrics.positionValue)} ·{" "}
+                          {trade.openShares} {t.columns.sharesUnit}
                         </div>
                         <div className="mt-1 text-[var(--ink-secondary)]">
                           Risk {formatPct(trade.metrics.openRiskPct, 2)} ·{" "}
-                          {trade.metrics.holdDays}d · ADR{" "}
+                          {trade.metrics.holdDays}
+                          {t.columns.daysUnit} · ADR{" "}
                           {formatPct(trade.currentAdrPct, 1)}
                         </div>
                       </td>
@@ -328,7 +328,7 @@ export function PositionsView({
                     <div>
                       <div className="text-[var(--ink-secondary)]">RR / P&L</div>
                       <div className={`font-semibold ${pnlColor}`}>
-                        {formatR(trade.metrics.rr)} ({formatMoney(trade.metrics.pnlDollar, true)})
+                        {formatR(trade.metrics.rr)} ({money(trade.metrics.pnlDollar, true)})
                       </div>
                     </div>
                     <div>
@@ -340,7 +340,8 @@ export function PositionsView({
                     <div className="text-right">
                       <div className="text-[var(--ink-secondary)]">Size · Risk</div>
                       <div>
-                        {trade.openShares} shares · {formatPct(trade.metrics.openRiskPct, 2)}
+                        {trade.openShares} {t.columns.sharesUnit} ·{" "}
+                        {formatPct(trade.metrics.openRiskPct, 2)}
                       </div>
                     </div>
                   </div>

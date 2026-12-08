@@ -111,9 +111,9 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
   };
 
   return (
-    <div className="flex flex-col h-[52vh] min-h-[340px]">
-      <div className="flex items-center justify-between pb-3 border-b hairline-border">
-        <div className="flex items-center gap-2 text-xs font-semibold">
+    <div className="flex flex-col flex-1 h-full min-h-[460px]">
+      <div className="flex items-center justify-between pb-3 border-b hairline-border shrink-0">
+        <div className="flex items-center gap-2 text-sm font-semibold">
           <Sparkles className="w-4 h-4 text-[var(--signal-warn)]" />
           <span>{t.ai.chatTitle}</span>
         </div>
@@ -121,33 +121,33 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
           <button
             type="button"
             onClick={handleClear}
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] rounded hover:bg-[var(--bg-elevated)] text-[var(--ink-secondary)] hover:text-[var(--signal-bear)] transition"
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded hover:bg-[var(--bg-elevated)] text-[var(--ink-secondary)] hover:text-[var(--signal-bear)] transition"
           >
-            <Trash2 className="w-3 h-3" />
+            <Trash2 className="w-3.5 h-3.5" />
             <span>{t.ai.clearChat}</span>
           </button>
         )}
       </div>
 
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto py-4 space-y-3">
+      <div className="flex-1 overflow-y-auto py-4 space-y-3.5 min-h-0">
         {loadingHistory ? (
-          <div className="py-10 flex justify-center">
-            <Loader2 className="w-4 h-4 animate-spin text-[var(--ink-secondary)]" />
+          <div className="py-12 flex justify-center">
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--ink-secondary)]" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="space-y-3 pt-2">
-            <p className="text-xs text-[var(--ink-secondary)]">
+          <div className="space-y-4 pt-2">
+            <p className="text-sm text-[var(--ink-secondary)]">
               {t.ai.chatPlaceholder}
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5">
               {t.ai.quickPrompts.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => sendMessage(prompt)}
                   disabled={sending}
-                  className="text-left px-3 py-2 text-xs rounded-lg surface-elevated hover:border-[var(--ink-primary)]/40 active:scale-[0.98] transition"
+                  className="text-left px-3.5 py-2.5 text-sm rounded-lg surface-elevated hover:border-[var(--ink-primary)]/40 active:scale-[0.98] transition"
                 >
                   {prompt}
                 </button>
@@ -163,7 +163,7 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
                 className={`flex ${isUser ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-lg px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[85%] rounded-lg px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                     isUser
                       ? "bg-[var(--ink-primary)] text-[var(--bg-canvas)]"
                       : "surface-elevated text-[var(--ink-primary)]"
@@ -171,7 +171,7 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
                 >
                   <div>{msg.content}</div>
                   {!isUser && msg.modelUsed && (
-                    <div className="mt-1.5 text-[10px] font-mono-num text-[var(--ink-secondary)]">
+                    <div className="mt-2 text-[11px] font-mono-num text-[var(--ink-secondary)]">
                       {msg.modelUsed}
                     </div>
                   )}
@@ -183,15 +183,15 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
 
         {sending && (
           <div className="flex justify-start">
-            <div className="surface-elevated rounded-lg px-3.5 py-2.5 text-xs text-[var(--ink-secondary)] flex items-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <div className="surface-elevated rounded-lg px-4 py-3 text-sm text-[var(--ink-secondary)] flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
               <span>{t.ai.sending}</span>
             </div>
           </div>
         )}
 
         {errorMsg && (
-          <div className="rounded-md border border-[var(--signal-warn)]/40 bg-[var(--signal-warn)]/10 p-3 text-xs space-y-1">
+          <div className="rounded-md border border-[var(--signal-warn)]/40 bg-[var(--signal-warn)]/10 p-3.5 text-sm space-y-1">
             <div className="font-medium text-[var(--signal-warn)]">
               {errorCode === "AI_NOT_CONFIGURED"
                 ? t.ai.notConfiguredTitle
@@ -208,14 +208,14 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
 
       {/* Quick Prompts when chat has history */}
       {messages.length > 0 && (
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-2 border-t hairline-border">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar py-2.5 border-t hairline-border shrink-0">
           {t.ai.quickPrompts.map((prompt) => (
             <button
               key={prompt}
               type="button"
               onClick={() => sendMessage(prompt)}
               disabled={sending}
-              className="shrink-0 px-2.5 py-1 text-[11px] rounded-md surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition"
+              className="shrink-0 px-3 py-1.5 text-xs rounded-md surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition"
             >
               {prompt}
             </button>
@@ -229,7 +229,7 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
           e.preventDefault();
           sendMessage(input);
         }}
-        className="pt-2.5 flex items-center gap-2 border-t hairline-border"
+        className="pt-3 flex items-center gap-2.5 border-t hairline-border shrink-0"
       >
         <input
           type="text"
@@ -237,17 +237,17 @@ export function AiExitChat({ tradeId }: AiExitChatProps) {
           onChange={(e) => setInput(e.target.value)}
           placeholder={t.ai.chatPlaceholder}
           disabled={sending}
-          className="flex-1 px-3 py-2 text-xs rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+          className="flex-1 px-4 py-3 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
         />
         <button
           type="submit"
           disabled={sending || !input.trim()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-4 py-3 text-sm font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-50"
         >
           {sending ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-4 h-4" />
           )}
           <span>{t.ai.send}</span>
         </button>
