@@ -7,6 +7,8 @@ import { computeTradeMetrics } from "@/lib/trade-math";
 import { fetchTickerNews } from "@/lib/news";
 import { AiAgentError, generateTradeExitReview } from "@/lib/ai-exit-agent";
 
+export const maxDuration = 60;
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }

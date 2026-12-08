@@ -196,11 +196,6 @@ export function PositionsView({
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex flex-col items-end gap-1">
                           <ExitStatusBadge status={trade.metrics.exitStatus} />
-                          <span className="text-[11px] font-mono-num text-[var(--ink-secondary)]">
-                            {trade.metrics.trailEmaValue != null
-                              ? `EMA ${formatPrice(trade.metrics.trailEmaValue)}`
-                              : "—"}
-                          </span>
                           {trade.latestAiReview && (
                             <span className="text-[11px] font-mono-num text-[var(--signal-warn)]">
                               AI: {trade.latestAiReview.verdict} ·{" "}

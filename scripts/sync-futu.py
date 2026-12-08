@@ -1,14 +1,24 @@
-"""Local Futu OpenD US-equity deal sync bridge for Xelboard."""
+"""Local Futu OpenD US-equity deal & active stop-order sync bridge for Xelboard."""
 
 import json
 import os
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from futu import OpenSecTradeContext, RET_OK, TrdEnv, TrdMarket
+
+ACTIVE_ORDER_STATUSES = {"SUBMITTED", "SUBMITTING", "WAITING_SUBMIT", "FILLED_PART"}
+STOP_ORDER_TYPES = {
+    "STOP",
+    "STOP_LIMIT",
+    "TRAILING_STOP",
+    "TRAILING_STOP_LIMIT",
+    "MARKET_IF_TOUCHED",
+    "LIMIT_IF_TOUCHED",
+}
 
 
 def load_env_local() -> None:
@@ -26,15 +36,14 @@ def load_env_local() -> None:
             os.environ[key] = value
 
 
-def normalize_time(raw_time: object) -> str:
+def parse_futu_datetime(raw_time: object) -> datetime | None:
     text = str(raw_time or "").strip()
-    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
+    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
         try:
-            dt = datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
-            return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
         except ValueError:
             continue
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return None
 
 
 def map_side(trd_side: object) -> str | None:
@@ -46,6 +55,11 @@ def map_side(trd_side: object) -> str | None:
     return None
 
 
+def strip_us_prefix(code: object) -> str:
+    raw = str(code or "").strip().upper()
+    return raw[3:] if raw.startswith("US.") else raw
+
+
 def main() -> int:
     load_env_local()
 
@@ -53,14 +67,15 @@ def main() -> int:
     port = int(os.environ.get("FUTU_OPEND_PORT", "11111").strip() or "11111")
     trd_env_name = os.environ.get("FUTU_TRD_ENV", "REAL").strip().upper()
     trd_env = TrdEnv.SIMULATE if trd_env_name == "SIMULATE" else TrdEnv.REAL
-    days = int(os.environ.get("FUTU_DAYS", "90").strip() or "90")
-    app_url = (os.environ.get("JOURNAL_APP_URL", "http://localhost:3000").strip() or "http://localhost:3000").rstrip("/")
+    default_start = f"{datetime.now().year}-12-01"
+    start_str = os.environ.get("FUTU_START_DATE", default_start).strip() or default_start
+    start_dt = datetime.strptime(start_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    end_str = datetime.now().strftime("%Y-%m-%d")
+    app_url = (
+        os.environ.get("JOURNAL_APP_URL", "http://localhost:3000").strip()
+        or "http://localhost:3000"
+    ).rstrip("/")
     sync_token = os.environ.get("SYNC_TOKEN", "dev-sync-token").strip() or "dev-sync-token"
-
-    end_dt = datetime.now()
-    start_dt = end_dt - timedelta(days=days)
-    start_str = start_dt.strftime("%Y-%m-%d")
-    end_str = end_dt.strftime("%Y-%m-%d")
 
     trd_ctx = None
     try:
@@ -96,11 +111,13 @@ def main() -> int:
 
         fills: list[dict] = []
         for deal_id, row in deals_by_id.items():
-            code = str(row.get("code") or "").strip().upper()
-            ticker = code[3:] if code.startswith("US.") else code
+            ticker = strip_us_prefix(row.get("code"))
             side = map_side(row.get("trd_side"))
             qty = float(row.get("qty") or 0)
             price = float(row.get("price") or 0)
+            exec_dt = parse_futu_datetime(row.get("create_time")) or datetime.now(timezone.utc)
+            if exec_dt < start_dt:
+                continue
             if not ticker or not side or qty <= 0 or price <= 0:
                 continue
 
@@ -113,11 +130,35 @@ def main() -> int:
                     "quantity": qty,
                     "price": price,
                     "commission": 0,
-                    "executedAt": normalize_time(row.get("create_time")),
+                    "executedAt": exec_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 }
             )
 
-        payload = json.dumps({"broker": "Futu", "fills": fills}).encode("utf-8")
+        open_stops: dict[str, float] = {}
+        ret_orders, orders_df = trd_ctx.order_list_query(trd_env=trd_env)
+        if ret_orders == RET_OK and orders_df is not None and not orders_df.empty:
+            for row in orders_df.to_dict("records"):
+                status = str(row.get("order_status") or "").upper()
+                otype = str(row.get("order_type") or "").upper()
+                if status not in ACTIVE_ORDER_STATUSES or otype not in STOP_ORDER_TYPES:
+                    continue
+                ticker = strip_us_prefix(row.get("code"))
+                aux_val = row.get("aux_price")
+                px_val = row.get("price")
+                stop_px = float(aux_val) if aux_val not in (None, "", "N/A") and float(aux_val or 0) > 0 else float(px_val or 0)
+                if ticker and stop_px > 0:
+                    open_stops[ticker] = stop_px
+        elif ret_orders != RET_OK:
+            print(f"[Futu] Warning querying active orders: {orders_df}", file=sys.stderr)
+
+        payload = json.dumps(
+            {
+                "broker": "Futu",
+                "fills": fills,
+                "openStops": open_stops,
+                "pruneBefore": f"{start_str}T00:00:00Z",
+            }
+        ).encode("utf-8")
         req = urllib.request.Request(
             f"{app_url}/api/sync",
             data=payload,
@@ -127,9 +168,11 @@ def main() -> int:
                 "Authorization": f"Bearer {sync_token}",
             },
         )
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            print(f"[Futu] {body.get('message', 'Sync complete.')}")
+            print(
+                f"[Futu] {body.get('message', 'Sync complete.')} (Active stops detected: {len(open_stops)})"
+            )
         return 0
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", errors="ignore")

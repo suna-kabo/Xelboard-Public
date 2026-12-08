@@ -15,7 +15,7 @@ const sampleTrade: TradeRow = {
   direction: "LONG",
   status: "OPEN",
   entryStrategy: "ORH Breakout",
-  entryThesis: "Tight flag above 10 EMA",
+  entryThesis: "Tight flag above base",
   entryDate: new Date("2026-12-01T14:30:00Z"),
   exitDate: null,
   entryPrice: 124.5,
@@ -47,7 +47,7 @@ const sampleTrade: TradeRow = {
 const sampleSettings = {
   accountEquity: 100000,
   defaultRiskPct: 1,
-  trailEma: "10",
+  trailEma: "none",
   firstTrimR: 3,
 };
 
@@ -70,20 +70,19 @@ describe("ai-exit-agent", () => {
       generateTradeExitReview(sampleTrade, metrics, sampleSettings, [])
     ).rejects.toMatchObject({ code: "AI_NOT_CONFIGURED" });
 
-    process.env.AI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+    process.env.AI_BASE_URL = "https://openrouter.ai/api/v1";
     process.env.AI_API_KEY = "super-secret-key";
-    process.env.AI_MODEL = "gemini-2.5-flash";
+    process.env.AI_MODEL = "google/gemma-4-26b-a4b-it:free";
 
     const statusSet = getAiConfigStatus();
-    expect(statusSet).toEqual({
-      configured: true,
-      providerHost: "generativelanguage.googleapis.com",
-      model: "gemini-2.5-flash",
-    });
+    expect(statusSet.configured).toBe(true);
+    expect(statusSet.providerHost).toBe("openrouter.ai");
+    expect(statusSet.model).toBe("google/gemma-4-26b-a4b-it:free");
+    expect(statusSet.models.length).toBeGreaterThan(1);
     expect(JSON.stringify(statusSet)).not.toContain("super-secret-key");
   });
 
-  it("builds SHORT and LONG prompts with deterministic metrics and news", () => {
+  it("builds prompt without EMA/RSI noise and includes deterministic ADR & news", () => {
     const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
     const prompt = buildExitReviewPrompt(sampleTrade, metrics, sampleSettings, [
       {
@@ -96,43 +95,43 @@ describe("ai-exit-agent", () => {
     expect(prompt.user).toContain("Direction: LONG");
     expect(prompt.user).toContain("NVDA ships Blackwell cluster");
     expect(prompt.user).toContain("Stop-Loss ADR %:");
+    expect(prompt.user).not.toContain("RSI14=");
+    expect(prompt.user).not.toContain("EMA9=");
   });
 
-  it("parses fenced JSON completion cleanly and rejects invalid JSON or upstream 429", async () => {
+  it("auto-rotates from a failing/429 model to the next working model", async () => {
     process.env.AI_BASE_URL = "https://api.openai.com/v1";
     process.env.AI_API_KEY = "sk-test";
-    process.env.AI_MODEL = "gpt-4o-mini";
+    process.env.AI_MODEL = "model-a,model-b";
 
     const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                content: [
-                  "```json",
-                  JSON.stringify({
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Rate Limited", { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
                     verdict: "Tighten Stop",
-                    suggestedTrailingStop: 130.8,
-                    trailingStopBasis: "10 EMA support",
+                    suggestedTrailingStop: 130.5,
+                    trailingStopBasis: "Prior session low",
                     nextScaleOutPrice: 143.0,
                     nextScaleOutR: 5.0,
-                    scaleOutPlan: "Trim 15% near +5R if volume fades.",
-                    entryReview: "Clean ORH breakout entry near tight flag.",
-                    rationale: "Above 10 EMA with healthy RSI 66.2.",
-                    riskFlags: ["RSI approaching 70"],
+                    scaleOutPlan: "Trim 15% near +5R.",
+                    entryReview: "Clean ORH breakout entry.",
+                    rationale: "Strong +3R expansion above entry ADR.",
+                    riskFlags: [],
                   }),
-                  "```",
-                ].join("\n"),
+                },
               },
-            },
-          ],
-        }),
-        { status: 200 }
-      )
-    );
+            ],
+          }),
+          { status: 200 }
+        )
+      );
 
     const result = await generateTradeExitReview(
       sampleTrade,
@@ -140,10 +139,16 @@ describe("ai-exit-agent", () => {
       sampleSettings,
       []
     );
-    expect(result.modelUsed).toBe("gpt-4o-mini");
-    expect(result.output.verdict).toBe("Tighten Stop");
-    expect(result.output.suggestedTrailingStop).toBe(130.8);
+    expect(result.modelUsed).toBe("model-b");
+    expect(result.output.suggestedTrailingStop).toBe(130.5);
+  });
 
+  it("throws AiAgentError when all candidate models fail", async () => {
+    process.env.AI_BASE_URL = "https://api.openai.com/v1";
+    process.env.AI_API_KEY = "sk-test";
+    process.env.AI_MODEL = "model-a";
+
+    const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response("Too Many Requests", { status: 429 })
     );

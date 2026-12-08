@@ -17,6 +17,8 @@ const syncPayloadSchema = z.object({
       executedAt: z.string().datetime(),
     })
   ),
+  openStops: z.record(z.string(), z.number().positive()).optional(),
+  pruneBefore: z.string().datetime().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -40,6 +42,10 @@ export async function POST(request: NextRequest) {
         ...f,
         executedAt: new Date(f.executedAt),
       })),
+      openStops: parsed.data.openStops,
+      pruneBefore: parsed.data.pruneBefore
+        ? new Date(parsed.data.pruneBefore)
+        : undefined,
       fetchTelemetry: true,
       useDemoPresets: false,
     });

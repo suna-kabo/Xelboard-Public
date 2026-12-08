@@ -1,4 +1,4 @@
-import { eq, asc, desc } from "drizzle-orm";
+import { and, asc, desc, eq, lt } from "drizzle-orm";
 import { ensureSchema, getDb } from "@/db";
 import {
   aiReviews,
@@ -36,6 +36,8 @@ export async function getOrCreateSettings(): Promise<SettingsRow> {
 export interface IngestFillsOptions {
   brokerLabel: string;
   incomingFills: RawFillInput[];
+  openStops?: Record<string, number>;
+  pruneBefore?: Date;
   fetchTelemetry?: boolean;
   useDemoPresets?: boolean;
 }
@@ -51,15 +53,32 @@ export async function ingestBrokerFills(
 ): Promise<IngestResult> {
   await ensureSchema();
   const db = getDb();
-  const { brokerLabel, incomingFills, fetchTelemetry = true, useDemoPresets = false } = options;
+  const {
+    brokerLabel,
+    incomingFills,
+    openStops,
+    pruneBefore,
+    fetchTelemetry = true,
+    useDemoPresets = false,
+  } = options;
+
+  if (pruneBefore) {
+    await db
+      .delete(trades)
+      .where(and(eq(trades.broker, brokerLabel), lt(trades.entryDate, pruneBefore)));
+  }
 
   // Deduplicate against existing fills by externalFillId
   const existingFillRows = await db.select().from(fills);
   const existingFillIds = new Set(existingFillRows.map((f) => f.externalFillId));
 
+  const filteredIncoming = pruneBefore
+    ? incomingFills.filter((f) => f.executedAt >= pruneBefore)
+    : incomingFills;
+
   let fillsImported = 0;
   const newFills: RawFillInput[] = [];
-  for (const fill of incomingFills) {
+  for (const fill of filteredIncoming) {
     if (!existingFillIds.has(fill.externalFillId)) {
       existingFillIds.add(fill.externalFillId);
       newFills.push(fill);
@@ -69,7 +88,7 @@ export async function ingestBrokerFills(
 
   // Merge existing non-manual fills for touched (broker, ticker) pairs so round-trips recalculate cleanly
   const touchedPairs = new Set(
-    incomingFills.map((f) => `${f.broker}::${f.ticker.trim().toUpperCase()}`)
+    filteredIncoming.map((f) => `${f.broker}::${f.ticker.trim().toUpperCase()}`)
   );
 
   const combinedFills: RawFillInput[] = [...newFills];
@@ -118,6 +137,8 @@ export async function ingestBrokerFills(
     const liveTelemetry = telemetryMap.get(group.ticker);
 
     const now = new Date();
+    const brokerStop =
+      group.status === "OPEN" ? openStops?.[group.ticker] : undefined;
     const tradeValues = {
       id: tradeId,
       ticker: group.ticker,
@@ -133,9 +154,13 @@ export async function ingestBrokerFills(
       openShares: group.openShares,
       totalEntryShares: group.totalEntryShares,
       realizedPnl: group.realizedPnl,
-      stopLossPrice: existing?.stopLossPrice ?? preset?.stopLossPrice ?? null,
+      stopLossPrice:
+        brokerStop ?? existing?.stopLossPrice ?? preset?.stopLossPrice ?? null,
       initialStopLossPrice:
-        existing?.initialStopLossPrice ?? preset?.initialStopLossPrice ?? null,
+        existing?.initialStopLossPrice ??
+        brokerStop ??
+        preset?.initialStopLossPrice ??
+        null,
       currentPrice:
         liveTelemetry?.currentPrice ??
         preset?.currentPrice ??
@@ -196,6 +221,34 @@ export async function ingestBrokerFills(
     }
 
     tradesUpdated++;
+  }
+
+  if (openStops) {
+    const touchedTickers = new Set(grouped.map((g) => g.ticker));
+    for (const [ticker, stopPx] of Object.entries(openStops)) {
+      if (touchedTickers.has(ticker) || !(stopPx > 0)) continue;
+      const openRows = await db
+        .select()
+        .from(trades)
+        .where(
+          and(
+            eq(trades.broker, brokerLabel),
+            eq(trades.ticker, ticker),
+            eq(trades.status, "OPEN")
+          )
+        );
+      for (const row of openRows) {
+        await db
+          .update(trades)
+          .set({
+            stopLossPrice: stopPx,
+            initialStopLossPrice: row.initialStopLossPrice ?? stopPx,
+            updatedAt: new Date(),
+          })
+          .where(eq(trades.id, row.id));
+        tradesUpdated++;
+      }
+    }
   }
 
   const message =

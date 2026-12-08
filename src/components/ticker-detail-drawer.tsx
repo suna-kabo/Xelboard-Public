@@ -314,26 +314,6 @@ export function TickerDetailDrawer({
                       {formatPct(trade.entryAdrPct, 1)} / {formatPct(trade.currentAdrPct, 1)}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">RSI 14</span>
-                    <span>{trade.rsi14 != null ? trade.rsi14.toFixed(1) : "—"}</span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">EMA 9 / 10</span>
-                    <span>
-                      {formatPrice(trade.ema9)} / {formatPrice(trade.ema10)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">EMA 20 / 50</span>
-                    <span>
-                      {formatPrice(trade.ema20)} / {formatPrice(trade.ema50)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">SMA 200</span>
-                    <span>{formatPrice(trade.sma200)}</span>
-                  </div>
                 </div>
               </section>
 

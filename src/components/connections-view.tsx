@@ -25,7 +25,6 @@ export function ConnectionsView({
   const { t } = useAppPrefs();
   const [accountEquity, setAccountEquity] = useState(String(settings.accountEquity));
   const [defaultRiskPct, setDefaultRiskPct] = useState(String(settings.defaultRiskPct));
-  const [trailEma, setTrailEma] = useState(settings.trailEma);
   const [firstTrimR, setFirstTrimR] = useState(String(settings.firstTrimR));
   const [saving, setSaving] = useState(false);
   const [aiStatus, setAiStatus] = useState<{
@@ -69,7 +68,6 @@ export function ConnectionsView({
   useEffect(() => {
     setAccountEquity(String(settings.accountEquity));
     setDefaultRiskPct(String(settings.defaultRiskPct));
-    setTrailEma(settings.trailEma);
     setFirstTrimR(String(settings.firstTrimR));
   }, [settings]);
 
@@ -98,7 +96,6 @@ export function ConnectionsView({
         body: JSON.stringify({
           accountEquity: eqVal,
           defaultRiskPct: riskVal,
-          trailEma,
           firstTrimR: trimVal,
         }),
       });
@@ -122,7 +119,7 @@ export function ConnectionsView({
       >
         <h2 className="text-sm font-semibold">{t.connections.playbookSettings}</h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs text-[var(--ink-secondary)] mb-1">
               {t.connections.accountEquity}
@@ -147,22 +144,6 @@ export function ConnectionsView({
               onChange={(e) => setDefaultRiskPct(e.target.value)}
               className="w-full px-3 py-2 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs text-[var(--ink-secondary)] mb-1">
-              {t.connections.trailEma}
-            </label>
-            <select
-              value={trailEma}
-              onChange={(e) => setTrailEma(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-            >
-              <option value="9">9 EMA</option>
-              <option value="10">10 EMA</option>
-              <option value="20">20 EMA</option>
-              <option value="none">None (Manual)</option>
-            </select>
           </div>
 
           <div>
