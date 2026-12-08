@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { DEMO_FILLS } from "./demo-fills";
 import { ingestBrokerFills, listTradesWithFills } from "./sync-service";
+import { getDb } from "@/db";
+import { trades } from "@/db/schema";
 
 describe("ingestBrokerFills (PGlite integration)", () => {
   it("groups demo fills into round-trip trades and deduplicates re-syncs", async () => {
@@ -70,5 +72,61 @@ describe("ingestBrokerFills (PGlite integration)", () => {
     expect(tsla).toBeDefined();
     expect(tsla?.stopLossPrice).toBe(338.5);
     expect(tsla?.initialStopLossPrice).toBe(338.5);
+  });
+
+  it("purges leftover demo trades on real sync, cleans orphaned re-numbered trades, and applies livePrices", async () => {
+    // Re-insert demo fills so demo trades exist alongside Futu trades
+    await ingestBrokerFills({
+      brokerLabel: "Demo",
+      incomingFills: DEMO_FILLS,
+      fetchTelemetry: false,
+      useDemoPresets: true,
+    });
+
+    // Inject a stale orphan trade row with 0 fills mimicking pre-prune renumbering (e.g. Futu::TSLA::3)
+    const db = getDb();
+    await db.insert(trades).values({
+      id: "Futu::TSLA::3",
+      ticker: "TSLA",
+      broker: "Futu",
+      direction: "LONG",
+      status: "OPEN",
+      entryDate: new Date("2026-12-03T15:00:00Z"),
+      entryPrice: 350,
+      openShares: 20,
+      totalEntryShares: 20,
+      realizedPnl: 0,
+      stopLossPrice: null,
+    });
+
+    await ingestBrokerFills({
+      brokerLabel: "Futu",
+      incomingFills: [
+        {
+          externalFillId: "new-dec-1",
+          broker: "Futu",
+          ticker: "TSLA",
+          side: "BUY",
+          quantity: 20,
+          price: 350,
+          executedAt: new Date("2026-12-03T15:00:00Z"),
+        },
+      ],
+      openStops: { TSLA: 340.0 },
+      livePrices: { TSLA: 365.25 },
+      pruneBefore: new Date("2026-12-01T00:00:00Z"),
+      fetchTelemetry: false,
+      useDemoPresets: false,
+    });
+
+    const { tradeRows } = await listTradesWithFills();
+    expect(tradeRows.some((t) => t.ticker === "SMCI")).toBe(false);
+    expect(tradeRows.some((t) => t.ticker === "COIN")).toBe(false);
+    expect(tradeRows.some((t) => t.id === "Futu::TSLA::3")).toBe(false);
+
+    const tslaTrades = tradeRows.filter((t) => t.ticker === "TSLA");
+    expect(tslaTrades).toHaveLength(1);
+    expect(tslaTrades[0]?.currentPrice).toBe(365.25);
+    expect(tslaTrades[0]?.stopLossPrice).toBe(340.0);
   });
 });

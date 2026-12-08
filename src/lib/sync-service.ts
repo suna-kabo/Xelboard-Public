@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, lt } from "drizzle-orm";
 import { ensureSchema, getDb } from "@/db";
 import {
   aiReviews,
@@ -37,6 +37,7 @@ export interface IngestFillsOptions {
   brokerLabel: string;
   incomingFills: RawFillInput[];
   openStops?: Record<string, number>;
+  livePrices?: Record<string, number>;
   pruneBefore?: Date;
   accountEquity?: number;
   fetchTelemetry?: boolean;
@@ -58,6 +59,7 @@ export async function ingestBrokerFills(
     brokerLabel,
     incomingFills,
     openStops,
+    livePrices,
     pruneBefore,
     accountEquity,
     fetchTelemetry = true,
@@ -72,13 +74,26 @@ export async function ingestBrokerFills(
       .where(eq(settings.id, 1));
   }
 
+  // Real broker sync supersedes any prior paper/demo snapshot data
+  if (!useDemoPresets) {
+    const demoFillRows = await db
+      .select({ tradeId: fills.tradeId })
+      .from(fills)
+      .where(like(fills.externalFillId, "demo-%"));
+    const demoTradeIds = [...new Set(demoFillRows.map((r) => r.tradeId))];
+    if (demoTradeIds.length > 0) {
+      await db.delete(trades).where(inArray(trades.id, demoTradeIds));
+    }
+    await db.delete(fills).where(like(fills.externalFillId, "demo-%"));
+  }
+
   if (pruneBefore) {
     await db
       .delete(trades)
       .where(and(eq(trades.broker, brokerLabel), lt(trades.entryDate, pruneBefore)));
   }
 
-  // Deduplicate against existing fills by externalFillId
+  // Deduplicate against existing fills by externalFillId (queried after purge/prune)
   const existingFillRows = await db.select().from(fills);
   const existingFillIds = new Set(existingFillRows.map((f) => f.externalFillId));
 
@@ -119,6 +134,13 @@ export async function ingestBrokerFills(
   }
 
   const grouped = groupFillsIntoRoundTrips(combinedFills);
+  const activeIdsByPair = new Map<string, Set<string>>();
+  for (const group of grouped) {
+    const pairKey = `${group.broker}::${group.ticker}`;
+    const set = activeIdsByPair.get(pairKey) ?? new Set<string>();
+    set.add(group.tradeKey);
+    activeIdsByPair.set(pairKey, set);
+  }
   let tradesUpdated = 0;
 
   // Pre-fetch telemetry once per touched ticker if enabled
@@ -149,6 +171,8 @@ export async function ingestBrokerFills(
     const now = new Date();
     const brokerStop =
       group.status === "OPEN" ? openStops?.[group.ticker] : undefined;
+    const brokerLivePrice =
+      group.status === "OPEN" ? livePrices?.[group.ticker] : undefined;
     const tradeValues = {
       id: tradeId,
       ticker: group.ticker,
@@ -172,6 +196,7 @@ export async function ingestBrokerFills(
         preset?.initialStopLossPrice ??
         null,
       currentPrice:
+        brokerLivePrice ??
         liveTelemetry?.currentPrice ??
         preset?.currentPrice ??
         existing?.currentPrice ??
@@ -233,31 +258,74 @@ export async function ingestBrokerFills(
     tradesUpdated++;
   }
 
-  if (openStops) {
-    const touchedTickers = new Set(grouped.map((g) => g.ticker));
-    for (const [ticker, stopPx] of Object.entries(openStops)) {
-      if (touchedTickers.has(ticker) || !(stopPx > 0)) continue;
-      const openRows = await db
-        .select()
-        .from(trades)
-        .where(
-          and(
-            eq(trades.broker, brokerLabel),
-            eq(trades.ticker, ticker),
-            eq(trades.status, "OPEN")
-          )
-        );
-      for (const row of openRows) {
-        await db
-          .update(trades)
-          .set({
-            stopLossPrice: stopPx,
-            initialStopLossPrice: row.initialStopLossPrice ?? stopPx,
-            updatedAt: new Date(),
-          })
-          .where(eq(trades.id, row.id));
-        tradesUpdated++;
+  // Delete stale/re-numbered trades for touched pairs and any orphaned 0-fill broker trades
+  for (const pairKey of touchedPairs) {
+    const [pairBroker, pairTicker] = pairKey.split("::");
+    const activeIds = activeIdsByPair.get(pairKey) ?? new Set<string>();
+    const pairRows = await db
+      .select({ id: trades.id })
+      .from(trades)
+      .where(and(eq(trades.broker, pairBroker), eq(trades.ticker, pairTicker)));
+    for (const row of pairRows) {
+      if (!row.id.startsWith("manual-") && !activeIds.has(row.id)) {
+        await db.delete(trades).where(eq(trades.id, row.id));
       }
+    }
+  }
+
+  const brokerTradeRows = await db
+    .select({ id: trades.id })
+    .from(trades)
+    .where(eq(trades.broker, brokerLabel));
+  const brokerFillRows = await db
+    .select({ tradeId: fills.tradeId })
+    .from(fills)
+    .where(eq(fills.broker, brokerLabel));
+  const populatedTradeIds = new Set(brokerFillRows.map((r) => r.tradeId));
+  for (const row of brokerTradeRows) {
+    if (!populatedTradeIds.has(row.id)) {
+      await db.delete(trades).where(eq(trades.id, row.id));
+    }
+  }
+
+  const touchedTickers = new Set(grouped.map((g) => g.ticker));
+  const stateTickers = new Set([
+    ...Object.keys(openStops ?? {}),
+    ...Object.keys(livePrices ?? {}),
+  ]);
+  for (const ticker of stateTickers) {
+    if (touchedTickers.has(ticker)) continue;
+    const stopPx = openStops?.[ticker];
+    const livePx = livePrices?.[ticker];
+    const hasStop = stopPx != null && stopPx > 0;
+    const hasPrice = livePx != null && livePx > 0;
+    if (!hasStop && !hasPrice) continue;
+
+    const openRows = await db
+      .select()
+      .from(trades)
+      .where(
+        and(
+          eq(trades.broker, brokerLabel),
+          eq(trades.ticker, ticker),
+          eq(trades.status, "OPEN")
+        )
+      );
+    for (const row of openRows) {
+      await db
+        .update(trades)
+        .set({
+          ...(hasStop
+            ? {
+                stopLossPrice: stopPx,
+                initialStopLossPrice: row.initialStopLossPrice ?? stopPx,
+              }
+            : {}),
+          ...(hasPrice ? { currentPrice: livePx } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(trades.id, row.id));
+      tradesUpdated++;
     }
   }
 

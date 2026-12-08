@@ -151,6 +151,20 @@ def main() -> int:
         elif ret_orders != RET_OK:
             print(f"[Futu] Warning querying active orders: {orders_df}", file=sys.stderr)
 
+        live_prices: dict[str, float] = {}
+        ret_pos, pos_df = trd_ctx.position_list_query(trd_env=trd_env)
+        if ret_pos == RET_OK and pos_df is not None and not pos_df.empty:
+            for row in pos_df.to_dict("records"):
+                ticker = strip_us_prefix(row.get("code"))
+                qty = float(row.get("qty") or 0)
+                nom_px = row.get("nominal_price")
+                if ticker and abs(qty) > 0 and nom_px not in (None, "", "N/A"):
+                    val = float(nom_px)
+                    if val > 0:
+                        live_prices[ticker] = val
+        elif ret_pos != RET_OK:
+            print(f"[Futu] Warning querying positions: {pos_df}", file=sys.stderr)
+
         account_equity: float | None = None
         ret_acc, acc_df = trd_ctx.accinfo_query(trd_env=trd_env, currency=Currency.USD)
         if ret_acc == RET_OK and acc_df is not None and not acc_df.empty:
@@ -166,6 +180,7 @@ def main() -> int:
             "broker": "Futu",
             "fills": fills,
             "openStops": open_stops,
+            "livePrices": live_prices,
             "pruneBefore": f"{start_str}T00:00:00Z",
         }
         if account_equity is not None:

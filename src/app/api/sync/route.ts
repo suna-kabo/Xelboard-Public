@@ -18,6 +18,7 @@ const syncPayloadSchema = z.object({
     })
   ),
   openStops: z.record(z.string(), z.number().positive()).optional(),
+  livePrices: z.record(z.string(), z.number().positive()).optional(),
   pruneBefore: z.string().datetime().optional(),
   accountEquity: z.number().positive().max(100_000_000).optional(),
 });
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
         executedAt: new Date(f.executedAt),
       })),
       openStops: parsed.data.openStops,
+      livePrices: parsed.data.livePrices,
       pruneBefore: parsed.data.pruneBefore
         ? new Date(parsed.data.pruneBefore)
         : undefined,
