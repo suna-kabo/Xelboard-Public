@@ -30,10 +30,11 @@ export const GROQ_FREE_ROTATION = [
 ];
 
 export const OPENROUTER_FREE_ROTATION = [
-  "google/gemma-4-26b-a4b-it:free",
-  "google/gemma-4-31b-it:free",
   "nvidia/nemotron-3.5-lightning:free",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+  "openrouter/free",
+  "google/gemma-4-26b-a4b-it:free",
+  "google/gemma-4-31b-it:free",
 ];
 
 export const aiReviewOutputSchema = z.object({
@@ -120,6 +121,7 @@ async function callChatCompletionWithRotation<T>(options: {
     );
   }
 
+  const isOpenRouter = baseUrl.toLowerCase().includes("openrouter.ai");
   const started = Date.now();
   let lastError: AiAgentError | null = null;
 
@@ -134,11 +136,18 @@ async function callChatCompletionWithRotation<T>(options: {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${apiKey}`,
+          ...(isOpenRouter
+            ? {
+                "HTTP-Referer": "https://xelboard.vercel.app",
+                "X-Title": "Xelboard",
+              }
+            : {}),
         },
         body: JSON.stringify({
           model,
           temperature: options.temperature,
           ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+          ...(isOpenRouter ? { reasoning: { effort: "none" } } : {}),
           messages: options.messages,
         }),
       });
@@ -152,10 +161,11 @@ async function callChatCompletionWithRotation<T>(options: {
       }
 
       const payload = (await res.json()) as {
+        model?: string;
         choices?: Array<{ message?: { content?: string | null } }>;
       };
       const content = payload.choices?.[0]?.message?.content;
-      if (!content) {
+      if (!content || !content.trim()) {
         lastError = new AiAgentError(
           "AI_INVALID_RESPONSE",
           `${model} returned an empty completion.`
@@ -163,10 +173,11 @@ async function callChatCompletionWithRotation<T>(options: {
         continue;
       }
 
-      const parsed = options.parseContent(content, model);
+      const actualModel = payload.model || model;
+      const parsed = options.parseContent(content, actualModel);
       return {
         result: parsed,
-        modelUsed: model,
+        modelUsed: actualModel,
         latencyMs: Date.now() - started,
       };
     } catch (err) {
@@ -212,7 +223,7 @@ export async function testAiConnection(): Promise<{
     const res = await callChatCompletionWithRotation({
       messages: [{ role: "user", content: "Reply OK" }],
       temperature: 0,
-      maxTokens: 8,
+      maxTokens: 64,
       timeoutPerModelMs: 12000,
       parseContent: (raw) => raw.trim(),
     });
@@ -371,7 +382,7 @@ export async function chatTradeExitCoach(
       { role: "user", content: userMessage },
     ],
     temperature: 0.25,
-    maxTokens: 500,
+    maxTokens: 700,
     timeoutPerModelMs,
     parseContent: (raw) => raw.trim(),
   });

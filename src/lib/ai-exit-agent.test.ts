@@ -137,6 +137,66 @@ describe("ai-exit-agent", () => {
     expect(res.reply).toContain("$128.50");
   });
 
+  it("passes reasoning effort none for OpenRouter, skips empty completions, and returns resolved model", async () => {
+    process.env.AI_BASE_URL = "https://openrouter.ai/api/v1";
+    process.env.AI_API_KEY = "sk-or-v1-test";
+    process.env.AI_MODEL = "nvidia/nemotron-3.5-lightning:free";
+
+    const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  reasoning: "Thinking...",
+                },
+                finish_reason: "length",
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            model: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            choices: [
+              {
+                message: {
+                  content: "• Hold position, keep Stop-Loss at **$120.80**",
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      );
+
+    const res = await chatTradeExitCoach(
+      sampleTrade,
+      metrics,
+      sampleSettings,
+      [],
+      [],
+      "Hold or exit?"
+    );
+
+    expect(res.modelUsed).toBe("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free");
+    expect(res.reply).toContain("$120.80");
+
+    const firstInit = fetchSpy.mock.calls[0]?.[1];
+    const parsedBody = JSON.parse(String(firstInit?.body ?? "{}")) as {
+      reasoning?: { effort?: string };
+    };
+    expect(parsedBody.reasoning).toEqual({ effort: "none" });
+  });
+
   it("throws AiAgentError when all candidate models fail", async () => {
     process.env.AI_BASE_URL = "https://api.openai.com/v1";
     process.env.AI_API_KEY = "sk-test";

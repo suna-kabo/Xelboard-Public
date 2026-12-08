@@ -211,9 +211,9 @@ export function ConnectionsView({
         </div>
 
         <div className="surface-elevated rounded-md p-3 font-mono-num text-xs space-y-1 overflow-x-auto text-[var(--ink-secondary)]">
-          <div>AI_BASE_URL=https://api.groq.com/openai/v1</div>
-          <div>AI_API_KEY=your_groq_key</div>
-          <div>AI_MODEL=llama-3.3-70b-versatile</div>
+          <div>AI_BASE_URL=https://openrouter.ai/api/v1</div>
+          <div>AI_API_KEY=your_openrouter_key</div>
+          <div>AI_MODEL=nvidia/nemotron-3.5-lightning:free,openrouter/free</div>
         </div>
 
         <div className="flex justify-end">
