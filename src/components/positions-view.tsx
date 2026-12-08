@@ -3,14 +3,30 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import type { EnrichedTradeDto, PortfolioSummary } from "@/types/journal";
+import type { EnrichedTradeDto, PortfolioSummary, SettingsRow } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
-import { formatMoney, formatPct, formatPrice, formatR, getPnlColorClass } from "@/lib/format";
+import {
+  formatMoney,
+  formatPct,
+  formatPrice,
+  formatR,
+  getPnlColorClass,
+} from "@/lib/format";
+
+const ALLOCATION_COLORS = [
+  "bg-emerald-500",
+  "bg-sky-500",
+  "bg-amber-500",
+  "bg-teal-500",
+  "bg-rose-500",
+  "bg-cyan-500",
+];
 
 interface PositionsViewProps {
   trades: EnrichedTradeDto[];
   summary: PortfolioSummary;
+  settings: SettingsRow;
   onSelectTrade: (trade: EnrichedTradeDto) => void;
   onGoConnections: () => void;
   onRefreshTrade: (tradeId: string) => Promise<void>;
@@ -20,6 +36,7 @@ interface PositionsViewProps {
 export function PositionsView({
   trades,
   summary,
+  settings,
   onSelectTrade,
   onGoConnections,
   onRefreshTrade,
@@ -28,18 +45,65 @@ export function PositionsView({
   const { t } = useAppPrefs();
   const openTrades = trades.filter((tr) => tr.status === "OPEN");
 
+  const investedDollar = openTrades.reduce(
+    (sum, tr) => sum + (tr.metrics.positionValue ?? 0),
+    0
+  );
+  const investedPct =
+    settings.accountEquity > 0
+      ? (investedDollar / settings.accountEquity) * 100
+      : null;
+  const cashPct =
+    investedPct != null ? Math.max(0, 100 - investedPct) : null;
+
+  const allocationSegments = openTrades
+    .filter((tr) => (tr.metrics.positionSizePct ?? 0) > 0)
+    .map((tr, i) => ({
+      id: tr.id,
+      ticker: tr.ticker,
+      pct: tr.metrics.positionSizePct ?? 0,
+      color: ALLOCATION_COLORS[i % ALLOCATION_COLORS.length],
+    }));
+
   return (
     <div className="space-y-5">
-      {/* Portfolio Telemetry Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px surface-panel rounded-lg overflow-hidden bg-[var(--border-hairline)]">
+      {/* Portfolio Main Summary Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-px surface-panel rounded-lg overflow-hidden bg-[var(--border-hairline)]">
         <div className="bg-[var(--bg-surface)] p-4">
           <div className="text-xs text-[var(--ink-secondary)]">
-            {t.summary.openPositions}
+            {t.summary.accountValue}
           </div>
           <div className="mt-1 text-xl font-semibold font-mono-num">
-            {summary.openCount}
+            {formatMoney(settings.accountEquity)}
           </div>
         </div>
+
+        <div className="bg-[var(--bg-surface)] p-4">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            {t.summary.unrealizedPnl}
+          </div>
+          <div
+            className={`mt-1 text-xl font-semibold font-mono-num ${getPnlColorClass(
+              summary.totalUnrealizedPnl
+            )}`}
+          >
+            {formatMoney(summary.totalUnrealizedPnl, true)}
+          </div>
+        </div>
+
+        <div className="bg-[var(--bg-surface)] p-4">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            {t.summary.realizedPnl}
+          </div>
+          <div
+            className={`mt-1 text-xl font-semibold font-mono-num ${getPnlColorClass(
+              summary.totalRealizedPnl
+            )}`}
+          >
+            {formatMoney(summary.totalRealizedPnl, true)}
+          </div>
+        </div>
+
         <div className="bg-[var(--bg-surface)] p-4">
           <div className="text-xs text-[var(--ink-secondary)]">
             {t.summary.totalOpenHeat}
@@ -48,33 +112,64 @@ export function PositionsView({
             {formatPct(summary.totalOpenHeatPct, 2)}
           </div>
         </div>
-        <div className="bg-[var(--bg-surface)] p-4">
+
+        <div className="bg-[var(--bg-surface)] p-4 col-span-2 md:col-span-1">
           <div className="text-xs text-[var(--ink-secondary)]">
-            {t.summary.unrealizedPnl}
+            {t.summary.investedCash}
           </div>
-          <div
-            className={`mt-1 text-xl font-semibold font-mono-num ${
-              summary.totalUnrealizedPnl > 0
-                ? "text-[var(--signal-bull)]"
-                : summary.totalUnrealizedPnl < 0
-                ? "text-[var(--signal-bear)]"
-                : ""
-            }`}
-          >
-            {formatMoney(summary.totalUnrealizedPnl, true)}
-          </div>
-        </div>
-        <div className="bg-[var(--bg-surface)] p-4">
-          <div className="text-xs text-[var(--ink-secondary)]">
-            {t.summary.financedPositions}
-          </div>
-          <div className="mt-1 text-xl font-semibold font-mono-num text-[var(--signal-bull)]">
-            {summary.financedCount}
+          <div className="mt-1 text-xl font-semibold font-mono-num">
+            {investedPct != null && cashPct != null
+              ? `${investedPct.toFixed(1)}% / ${cashPct.toFixed(1)}%`
+              : "—"}
           </div>
         </div>
       </div>
 
-      {/* Empty State */}
+      {/* Portfolio Allocation Bar */}
+      {allocationSegments.length > 0 && (
+        <div className="surface-panel rounded-lg p-4 space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-[var(--ink-secondary)]">
+              {t.summary.allocation}
+            </span>
+            <span className="font-mono-num text-[var(--ink-secondary)]">
+              {formatMoney(investedDollar)} / {formatMoney(settings.accountEquity)}
+            </span>
+          </div>
+
+          <div className="w-full h-2.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden flex">
+            {allocationSegments.map((seg) => (
+              <div
+                key={seg.id}
+                style={{ width: `${Math.min(100, seg.pct)}%` }}
+                className={`${seg.color} h-full border-r border-[var(--bg-surface)] last:border-r-0`}
+                title={`${seg.ticker}: ${seg.pct.toFixed(1)}%`}
+              />
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs font-mono-num">
+            {allocationSegments.map((seg) => (
+              <div key={seg.id} className="flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${seg.color}`} />
+                <span className="font-semibold">{seg.ticker}</span>
+                <span className="text-[var(--ink-secondary)]">
+                  {seg.pct.toFixed(1)}%
+                </span>
+              </div>
+            ))}
+            {cashPct != null && (
+              <div className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
+                <span className="w-2 h-2 rounded-full bg-[var(--border-hairline)]" />
+                <span>
+                  {t.summary.cash} {cashPct.toFixed(1)}%
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {openTrades.length === 0 ? (
         <div className="surface-panel rounded-lg p-10 text-center space-y-3">
           <p className="text-sm text-[var(--ink-secondary)]">{t.journal.empty}</p>
@@ -89,7 +184,6 @@ export function PositionsView({
         </div>
       ) : (
         <>
-          {/* Desktop 5-Column Swiss-Obsidian Table */}
           <div className="hidden md:block surface-panel rounded-lg overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -97,7 +191,7 @@ export function PositionsView({
                   <th className="py-3 px-4 font-medium">{t.columns.tickerStrategy}</th>
                   <th className="py-3 px-4 font-medium">{t.columns.levels}</th>
                   <th className="py-3 px-4 font-medium">{t.columns.pnlRr}</th>
-                  <th className="py-3 px-4 font-medium">{t.columns.riskSizeHold}</th>
+                  <th className="py-3 px-4 font-medium">{t.columns.sizeRiskHold}</th>
                   <th className="py-3 px-4 font-medium text-right">
                     {t.columns.exitStatus}
                   </th>
@@ -121,7 +215,6 @@ export function PositionsView({
                       onClick={() => onSelectTrade(trade)}
                       className="cursor-pointer hover:bg-[var(--bg-elevated)]/60 transition-colors"
                     >
-                      {/* 1. Ticker & Strategy */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-semibold font-mono-num">
@@ -137,7 +230,6 @@ export function PositionsView({
                         </div>
                       </td>
 
-                      {/* 2. Entry / Current / Stop */}
                       <td className="py-3.5 px-4 font-mono-num text-xs">
                         <div className="flex items-center gap-1.5 text-sm">
                           <span>{formatPrice(trade.entryPrice)}</span>
@@ -168,7 +260,6 @@ export function PositionsView({
                         </div>
                       </td>
 
-                      {/* 3. Unrealized P&L & RR */}
                       <td className="py-3.5 px-4 font-mono-num">
                         <div className={`text-sm font-semibold ${pnlColor}`}>
                           {formatR(trade.metrics.rr)}
@@ -179,20 +270,19 @@ export function PositionsView({
                         </div>
                       </td>
 
-                      {/* 4. Risk % · Size · Hold */}
                       <td className="py-3.5 px-4 font-mono-num text-xs">
-                        <div className="text-sm">
-                          Risk {formatPct(trade.metrics.openRiskPct, 2)} ·{" "}
-                          {trade.openShares} sh
+                        <div className="text-sm font-medium">
+                          {formatPct(trade.metrics.positionSizePct, 1)} ·{" "}
+                          {formatMoney(trade.metrics.positionValue)} ·{" "}
+                          {trade.openShares} shares
                         </div>
                         <div className="mt-1 text-[var(--ink-secondary)]">
-                          Size {formatPct(trade.metrics.positionSizePct, 1)} ·{" "}
+                          Risk {formatPct(trade.metrics.openRiskPct, 2)} ·{" "}
                           {trade.metrics.holdDays}d · ADR{" "}
                           {formatPct(trade.currentAdrPct, 1)}
                         </div>
                       </td>
 
-                      {/* 5. Exit Status */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex flex-col items-end gap-1">
                           <ExitStatusBadge status={trade.metrics.exitStatus} />
@@ -211,7 +301,6 @@ export function PositionsView({
             </table>
           </div>
 
-          {/* Mobile Responsive Rows */}
           <div className="md:hidden divide-y hairline-border surface-panel rounded-lg overflow-hidden">
             {openTrades.map((trade) => {
               const pnlColor = getPnlColorClass(trade.metrics.pnlDollar);
@@ -228,8 +317,8 @@ export function PositionsView({
                         {trade.ticker}
                       </span>
                       <DirectionBadge direction={trade.direction} />
-                      <span className="text-xs text-[var(--ink-secondary)]">
-                        {trade.entryStrategy}
+                      <span className="text-xs font-mono-num text-[var(--ink-secondary)]">
+                        {formatPct(trade.metrics.positionSizePct, 1)}
                       </span>
                     </div>
                     <ExitStatusBadge status={trade.metrics.exitStatus} />
@@ -249,9 +338,9 @@ export function PositionsView({
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[var(--ink-secondary)]">Risk · Hold</div>
+                      <div className="text-[var(--ink-secondary)]">Size · Risk</div>
                       <div>
-                        {formatPct(trade.metrics.openRiskPct, 2)} · {trade.metrics.holdDays}d
+                        {trade.openShares} shares · {formatPct(trade.metrics.openRiskPct, 2)}
                       </div>
                     </div>
                   </div>

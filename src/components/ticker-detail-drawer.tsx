@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import type { EnrichedTradeDto } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
-import { AiExitPanel } from "./ai-exit-panel";
+import { AiExitChat } from "./ai-exit-chat";
 import {
   formatDateShort,
   formatMoney,
@@ -26,6 +26,8 @@ const DISCIPLINE_TAGS = [
   "Sized Right",
 ];
 
+type ModalTab = "overview" | "chat" | "fills";
+
 interface TickerDetailDrawerProps {
   trade: EnrichedTradeDto | null;
   onClose: () => void;
@@ -40,6 +42,7 @@ export function TickerDetailDrawer({
   onDeleted,
 }: TickerDetailDrawerProps) {
   const { t } = useAppPrefs();
+  const [modalTab, setModalTab] = useState<ModalTab>("overview");
   const [stopLossPrice, setStopLossPrice] = useState("");
   const [initialStopLossPrice, setInitialStopLossPrice] = useState("");
   const [entryStrategy, setEntryStrategy] = useState("");
@@ -58,6 +61,7 @@ export function TickerDetailDrawer({
 
   useEffect(() => {
     if (!trade) return;
+    setModalTab("overview");
     setStopLossPrice(trade.stopLossPrice != null ? String(trade.stopLossPrice) : "");
     setInitialStopLossPrice(
       trade.initialStopLossPrice != null ? String(trade.initialStopLossPrice) : ""
@@ -184,18 +188,18 @@ export function TickerDetailDrawer({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs flex justify-end"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
         >
-          <motion.aside
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ type: "spring", stiffness: 380, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl h-full bg-[var(--bg-surface)] border-l hairline-border overflow-y-auto flex flex-col"
+            className="w-full max-w-3xl max-h-[88vh] bg-[var(--bg-surface)] border hairline-border rounded-xl shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="sticky top-0 z-10 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b hairline-border px-5 py-4 flex items-center justify-between gap-3">
+            <div className="bg-[var(--bg-surface)] border-b hairline-border px-5 py-4 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h2 className="text-lg font-semibold font-mono-num">
                   {trade.ticker}
@@ -231,403 +235,438 @@ export function TickerDetailDrawer({
               </div>
             </div>
 
-            <div className="p-5 space-y-6 flex-1">
-              {/* Top Metric Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-lg overflow-hidden border hairline-border bg-[var(--border-hairline)]">
-                <div className="bg-[var(--bg-surface)] p-3">
-                  <div className="text-[11px] text-[var(--ink-secondary)]">RR</div>
-                  <div
-                    className={`mt-0.5 text-base font-semibold font-mono-num ${
-                      (trade.metrics.rr ?? 0) > 0
-                        ? "text-[var(--signal-bull)]"
-                        : (trade.metrics.rr ?? 0) < 0
-                        ? "text-[var(--signal-bear)]"
-                        : ""
-                    }`}
-                  >
-                    {formatR(trade.metrics.rr)}
-                  </div>
-                </div>
-                <div className="bg-[var(--bg-surface)] p-3">
-                  <div className="text-[11px] text-[var(--ink-secondary)]">P&L</div>
-                  <div className="mt-0.5 text-base font-semibold font-mono-num">
-                    {formatMoney(trade.metrics.pnlDollar, true)}
-                  </div>
-                </div>
-                <div className="bg-[var(--bg-surface)] p-3">
-                  <div className="text-[11px] text-[var(--ink-secondary)]">
-                    {t.detail.stopAdr}
-                  </div>
-                  <div className="mt-0.5 text-base font-semibold font-mono-num">
-                    {formatPct(trade.metrics.stopLossAdrPct, 0)}
-                  </div>
-                </div>
-                <div className="bg-[var(--bg-surface)] p-3">
-                  <div className="text-[11px] text-[var(--ink-secondary)]">
-                    {t.detail.holdDays}
-                  </div>
-                  <div className="mt-0.5 text-base font-semibold font-mono-num">
-                    {trade.metrics.holdDays}d
-                  </div>
-                </div>
-              </div>
-
-              {/* Telemetry & ADR Matrix */}
-              <section className="space-y-2.5">
-                <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
-                  {t.detail.telemetry}
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 surface-elevated rounded-lg p-3.5 text-xs font-mono-num">
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">Entry / Exit</span>
-                    <span>
-                      {formatPrice(trade.entryPrice)} / {formatPrice(trade.exitPrice)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">Current</span>
-                    <span>{formatPrice(trade.currentPrice)}</span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">
-                      {t.detail.posSize}
-                    </span>
-                    <span>
-                      {formatMoney(trade.metrics.positionValue)} (
-                      {formatPct(trade.metrics.positionSizePct, 1)})
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">
-                      {t.detail.riskPct} / {t.detail.openHeat}
-                    </span>
-                    <span>
-                      {formatPct(trade.metrics.riskPct, 2)} /{" "}
-                      {formatPct(trade.metrics.openRiskPct, 2)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[var(--ink-secondary)] block">
-                      {t.detail.entryAdr} / {t.detail.currentAdr}
-                    </span>
-                    <span>
-                      {formatPct(trade.entryAdrPct, 1)} / {formatPct(trade.currentAdrPct, 1)}
-                    </span>
-                  </div>
-                </div>
-              </section>
-
-              {/* Editable Journal & Risk Form */}
-              <form onSubmit={handleSave} className="space-y-4">
-                <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
-                  {t.detail.editableRisk}
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs text-[var(--ink-secondary)] mb-1">
-                      {t.detail.stopLoss}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={stopLossPrice}
-                      onChange={(e) => setStopLossPrice(e.target.value)}
-                      placeholder="—"
-                      className="w-full px-3 py-1.5 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-[var(--ink-secondary)] mb-1">
-                      {t.detail.initialStop}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={initialStopLossPrice}
-                      onChange={(e) => setInitialStopLossPrice(e.target.value)}
-                      placeholder="—"
-                      className="w-full px-3 py-1.5 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-[var(--ink-secondary)] mb-1">
-                      {t.detail.strategy}
-                    </label>
-                    <input
-                      type="text"
-                      value={entryStrategy}
-                      onChange={(e) => setEntryStrategy(e.target.value)}
-                      className="w-full px-3 py-1.5 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-                    />
-                  </div>
-                </div>
-
-                {/* Execution Grade */}
-                <div>
-                  <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
-                    {t.detail.grade}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    {GRADE_OPTIONS.map((grade) => {
-                      const active = executionGrade === grade;
-                      return (
-                        <button
-                          key={grade}
-                          type="button"
-                          onClick={() =>
-                            setExecutionGrade(active ? "" : grade)
-                          }
-                          className={`px-3 py-1 text-xs font-mono-num rounded-md border transition active:scale-[0.97] ${
-                            active
-                              ? "bg-[var(--ink-primary)] text-[var(--bg-canvas)] border-[var(--ink-primary)]"
-                              : "surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                          }`}
-                        >
-                          {grade}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Discipline Tags */}
-                <div>
-                  <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
-                    {t.detail.tags}
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DISCIPLINE_TAGS.map((tag) => {
-                      const active = disciplineTags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleTag(tag)}
-                          className={`px-2.5 py-1 text-xs rounded-md border transition active:scale-[0.97] ${
-                            active
-                              ? "border-[var(--signal-bull)]/50 bg-[var(--signal-bull)]/15 text-[var(--signal-bull)]"
-                              : "surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                          }`}
-                        >
-                          {tag}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-[var(--ink-secondary)] mb-1">
-                    {t.detail.thesis}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={entryThesis}
-                    onChange={(e) => setEntryThesis(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-[var(--ink-secondary)] mb-1">
-                    {t.detail.notes}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={disciplineNotes}
-                    onChange={(e) => setDisciplineNotes(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleDelete}
-                    disabled={deleting}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-[var(--signal-bear)]/40 text-[var(--signal-bear)] hover:bg-[var(--signal-bear)]/10 active:scale-[0.98] transition"
-                  >
-                    {deleting ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Trash2 className="w-3.5 h-3.5" />
-                    )}
-                    <span>{t.actions.deleteTrade}</span>
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
-                  >
-                    {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>{saving ? t.actions.saving : t.actions.saveChanges}</span>
-                  </button>
-                </div>
-              </form>
-
-              <AiExitPanel
-                tradeId={trade.id}
-                ticker={trade.ticker}
-                initialReview={trade.latestAiReview ?? null}
-                onApplyStop={(price) => {
-                  setStopLossPrice(price.toFixed(2));
-                  toast.info(`Applied ${formatPrice(price)} to Stop-Loss field — click Save Changes to persist.`);
-                }}
-                onReviewSaved={() => onUpdated(trade)}
-              />
-
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
-                    {t.detail.fillLedger} ({trade.fills.length})
-                  </h3>
-                  {trade.status === "OPEN" && (
+            {/* Segmented Modal Tabs */}
+            <div className="px-5 py-2.5 border-b hairline-border bg-[var(--bg-elevated)]/40 shrink-0">
+              <div className="inline-flex items-center p-1 rounded-lg surface-elevated">
+                {(
+                  [
+                    { id: "overview", label: t.detail.tabOverview },
+                    { id: "chat", label: t.detail.tabAiChat },
+                    {
+                      id: "fills",
+                      label: `${t.detail.tabFills} (${trade.fills.length})`,
+                    },
+                  ] as const
+                ).map((tab) => {
+                  const active = modalTab === tab.id;
+                  return (
                     <button
+                      key={tab.id}
                       type="button"
-                      onClick={() => setFillOpen((prev) => !prev)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-md surface-elevated hover:opacity-80 active:scale-[0.98] transition"
+                      onClick={() => setModalTab(tab.id)}
+                      className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                        active
+                          ? "text-[var(--ink-primary)]"
+                          : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      }`}
                     >
-                      <Plus className="w-3 h-3" />
-                      <span>{t.detail.recordFill}</span>
+                      {active && (
+                        <motion.span
+                          layoutId="modal-tab-pill"
+                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                          className="absolute inset-0 rounded-md surface-panel shadow-xs"
+                          style={{ zIndex: 0 }}
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
                     </button>
-                  )}
-                </div>
+                  );
+                })}
+              </div>
+            </div>
 
-                {fillOpen && (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      const qty = Number(fillQty);
-                      const px = Number(fillPrice);
-                      if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(px) || px <= 0) {
-                        toast.error("Enter valid positive quantity and price.");
-                        return;
-                      }
-                      setAddingFill(true);
-                      try {
-                        const res = await fetch(
-                          `/api/trades/${encodeURIComponent(trade.id)}/fills`,
-                          {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              side: fillSide,
-                              quantity: qty,
-                              price: px,
-                            }),
-                          }
-                        );
-                        const json = (await res.json()) as {
-                          trade?: EnrichedTradeDto;
-                          error?: string;
-                        };
-                        if (!res.ok || !json.trade) {
-                          toast.error(json.error ?? "Failed to record fill.");
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto flex-1">
+              {modalTab === "overview" && (
+                <div className="space-y-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-lg overflow-hidden border hairline-border bg-[var(--border-hairline)]">
+                    <div className="bg-[var(--bg-surface)] p-3">
+                      <div className="text-[11px] text-[var(--ink-secondary)]">RR</div>
+                      <div
+                        className={`mt-0.5 text-base font-semibold font-mono-num ${
+                          (trade.metrics.rr ?? 0) > 0
+                            ? "text-[var(--signal-bull)]"
+                            : (trade.metrics.rr ?? 0) < 0
+                            ? "text-[var(--signal-bear)]"
+                            : ""
+                        }`}
+                      >
+                        {formatR(trade.metrics.rr)}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--bg-surface)] p-3">
+                      <div className="text-[11px] text-[var(--ink-secondary)]">P&L</div>
+                      <div className="mt-0.5 text-base font-semibold font-mono-num">
+                        {formatMoney(trade.metrics.pnlDollar, true)}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--bg-surface)] p-3">
+                      <div className="text-[11px] text-[var(--ink-secondary)]">
+                        {t.detail.stopAdr}
+                      </div>
+                      <div className="mt-0.5 text-base font-semibold font-mono-num">
+                        {formatPct(trade.metrics.stopLossAdrPct, 0)}
+                      </div>
+                    </div>
+                    <div className="bg-[var(--bg-surface)] p-3">
+                      <div className="text-[11px] text-[var(--ink-secondary)]">
+                        {t.detail.holdDays}
+                      </div>
+                      <div className="mt-0.5 text-base font-semibold font-mono-num">
+                        {trade.metrics.holdDays}d
+                      </div>
+                    </div>
+                  </div>
+
+                  <section className="space-y-2">
+                    <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
+                      {t.detail.telemetry}
+                    </h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 surface-elevated rounded-lg p-3.5 text-xs font-mono-num">
+                      <div>
+                        <span className="text-[var(--ink-secondary)] block">Entry / Exit</span>
+                        <span>
+                          {formatPrice(trade.entryPrice)} / {formatPrice(trade.exitPrice)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ink-secondary)] block">Current</span>
+                        <span>{formatPrice(trade.currentPrice)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ink-secondary)] block">
+                          {t.detail.posSize}
+                        </span>
+                        <span>
+                          {formatPct(trade.metrics.positionSizePct, 1)} ·{" "}
+                          {formatMoney(trade.metrics.positionValue)} ({trade.openShares}{" "}
+                          shares)
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ink-secondary)] block">
+                          {t.detail.riskPct} / {t.detail.openHeat}
+                        </span>
+                        <span>
+                          {formatPct(trade.metrics.riskPct, 2)} /{" "}
+                          {formatPct(trade.metrics.openRiskPct, 2)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ink-secondary)] block">
+                          {t.detail.entryAdr} / {t.detail.currentAdr}
+                        </span>
+                        <span>
+                          {formatPct(trade.entryAdrPct, 1)} /{" "}
+                          {formatPct(trade.currentAdrPct, 1)}
+                        </span>
+                      </div>
+                    </div>
+                  </section>
+
+                  <form onSubmit={handleSave} className="space-y-4">
+                    <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
+                      {t.detail.editableRisk}
+                    </h3>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                          {t.detail.stopLoss}
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={stopLossPrice}
+                          onChange={(e) => setStopLossPrice(e.target.value)}
+                          placeholder="—"
+                          className="w-full px-3 py-1.5 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                          {t.detail.initialStop}
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={initialStopLossPrice}
+                          onChange={(e) => setInitialStopLossPrice(e.target.value)}
+                          placeholder="—"
+                          className="w-full px-3 py-1.5 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                          {t.detail.strategy}
+                        </label>
+                        <input
+                          type="text"
+                          value={entryStrategy}
+                          onChange={(e) => setEntryStrategy(e.target.value)}
+                          className="w-full px-3 py-1.5 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
+                        {t.detail.grade}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        {GRADE_OPTIONS.map((grade) => {
+                          const active = executionGrade === grade;
+                          return (
+                            <button
+                              key={grade}
+                              type="button"
+                              onClick={() => setExecutionGrade(active ? "" : grade)}
+                              className={`px-3 py-1 text-xs font-mono-num rounded-md border transition active:scale-[0.97] ${
+                                active
+                                  ? "bg-[var(--ink-primary)] text-[var(--bg-canvas)] border-[var(--ink-primary)]"
+                                  : "surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                              }`}
+                            >
+                              {grade}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
+                        {t.detail.tags}
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {DISCIPLINE_TAGS.map((tag) => {
+                          const active = disciplineTags.includes(tag);
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => toggleTag(tag)}
+                              className={`px-2.5 py-1 text-xs rounded-md border transition active:scale-[0.97] ${
+                                active
+                                  ? "border-[var(--signal-bull)]/50 bg-[var(--signal-bull)]/15 text-[var(--signal-bull)]"
+                                  : "surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                              }`}
+                            >
+                              {tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                          {t.detail.thesis}
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={entryThesis}
+                          onChange={(e) => setEntryThesis(e.target.value)}
+                          className="w-full px-3 py-2 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                          {t.detail.notes}
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={disciplineNotes}
+                          onChange={(e) => setDisciplineNotes(e.target.value)}
+                          className="w-full px-3 py-2 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        disabled={deleting}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-[var(--signal-bear)]/40 text-[var(--signal-bear)] hover:bg-[var(--signal-bear)]/10 active:scale-[0.98] transition"
+                      >
+                        {deleting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>{t.actions.deleteTrade}</span>
+                      </button>
+
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
+                      >
+                        {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{saving ? t.actions.saving : t.actions.saveChanges}</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {modalTab === "chat" && <AiExitChat tradeId={trade.id} />}
+
+              {modalTab === "fills" && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
+                      {t.detail.fillLedger} ({trade.fills.length})
+                    </h3>
+                    {trade.status === "OPEN" && (
+                      <button
+                        type="button"
+                        onClick={() => setFillOpen((prev) => !prev)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-md surface-elevated hover:opacity-80 active:scale-[0.98] transition"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{t.detail.recordFill}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {fillOpen && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const qty = Number(fillQty);
+                        const px = Number(fillPrice);
+                        if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(px) || px <= 0) {
+                          toast.error("Enter valid positive quantity and price.");
                           return;
                         }
-                        onUpdated(json.trade);
-                        toast.success(`${fillSide} ${qty} ${trade.ticker} @ ${formatPrice(px)}`);
-                        setFillOpen(false);
-                        setFillQty("");
-                      } catch {
-                        toast.error("Failed to record fill.");
-                      } finally {
-                        setAddingFill(false);
-                      }
-                    }}
-                    className="surface-elevated rounded-lg p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 items-end"
-                  >
-                    <div>
-                      <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
-                        Side
-                      </label>
-                      <select
-                        value={fillSide}
-                        onChange={(e) => setFillSide(e.target.value as "BUY" | "SELL")}
-                        className="w-full px-2 py-1.5 text-xs font-mono-num rounded bg-[var(--bg-canvas)] border hairline-border"
-                      >
-                        <option value="SELL">SELL</option>
-                        <option value="BUY">BUY</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
-                        Qty
-                      </label>
-                      <input
-                        type="number"
-                        step="1"
-                        required
-                        value={fillQty}
-                        onChange={(e) => setFillQty(e.target.value)}
-                        placeholder="50"
-                        className="w-full px-2 py-1.5 text-xs font-mono-num rounded bg-[var(--bg-canvas)] border hairline-border"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
-                        Price
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        required
-                        value={fillPrice}
-                        onChange={(e) => setFillPrice(e.target.value)}
-                        placeholder="135.00"
-                        className="w-full px-2 py-1.5 text-xs font-mono-num rounded bg-[var(--bg-canvas)] border hairline-border"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={addingFill}
-                      className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium rounded bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
+                        setAddingFill(true);
+                        try {
+                          const res = await fetch(
+                            `/api/trades/${encodeURIComponent(trade.id)}/fills`,
+                            {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                side: fillSide,
+                                quantity: qty,
+                                price: px,
+                              }),
+                            }
+                          );
+                          const json = (await res.json()) as {
+                            trade?: EnrichedTradeDto;
+                            error?: string;
+                          };
+                          if (!res.ok || !json.trade) {
+                            toast.error(json.error ?? "Failed to record fill.");
+                            return;
+                          }
+                          onUpdated(json.trade);
+                          toast.success(`${fillSide} ${qty} ${trade.ticker} @ ${formatPrice(px)}`);
+                          setFillOpen(false);
+                          setFillQty("");
+                        } catch {
+                          toast.error("Failed to record fill.");
+                        } finally {
+                          setAddingFill(false);
+                        }
+                      }}
+                      className="surface-elevated rounded-lg p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 items-end"
                     >
-                      {addingFill && <Loader2 className="w-3 h-3 animate-spin" />}
-                      <span>{t.detail.addFillBtn}</span>
-                    </button>
-                  </form>
-                )}
+                      <div>
+                        <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
+                          Side
+                        </label>
+                        <select
+                          value={fillSide}
+                          onChange={(e) => setFillSide(e.target.value as "BUY" | "SELL")}
+                          className="w-full px-2 py-1.5 text-xs font-mono-num rounded bg-[var(--bg-canvas)] border hairline-border"
+                        >
+                          <option value="SELL">SELL</option>
+                          <option value="BUY">BUY</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
+                          Qty
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          required
+                          value={fillQty}
+                          onChange={(e) => setFillQty(e.target.value)}
+                          placeholder="50"
+                          className="w-full px-2 py-1.5 text-xs font-mono-num rounded bg-[var(--bg-canvas)] border hairline-border"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-[var(--ink-secondary)] mb-1">
+                          Price
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          required
+                          value={fillPrice}
+                          onChange={(e) => setFillPrice(e.target.value)}
+                          placeholder="135.00"
+                          className="w-full px-2 py-1.5 text-xs font-mono-num rounded bg-[var(--bg-canvas)] border hairline-border"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={addingFill}
+                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium rounded bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
+                      >
+                        {addingFill && <Loader2 className="w-3 h-3 animate-spin" />}
+                        <span>{t.detail.addFillBtn}</span>
+                      </button>
+                    </form>
+                  )}
 
-                <div className="surface-elevated rounded-lg overflow-hidden">
-                  <table className="w-full text-left text-xs font-mono-num">
-                    <thead>
-                      <tr className="border-b hairline-border text-[var(--ink-secondary)]">
-                        <th className="py-2 px-3 font-medium">Date</th>
-                        <th className="py-2 px-3 font-medium">Side</th>
-                        <th className="py-2 px-3 font-medium">Qty</th>
-                        <th className="py-2 px-3 font-medium text-right">Price</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y hairline-border">
-                      {trade.fills.map((f) => (
-                        <tr key={f.id}>
-                          <td className="py-2 px-3">
-                            {formatDateShort(f.executedAt)}
-                          </td>
-                          <td
-                            className={`py-2 px-3 font-semibold ${
-                              f.side === "BUY"
-                                ? "text-[var(--signal-bull)]"
-                                : "text-[var(--signal-bear)]"
-                            }`}
-                          >
-                            {f.side}
-                          </td>
-                          <td className="py-2 px-3">{f.quantity}</td>
-                          <td className="py-2 px-3 text-right">
-                            {formatPrice(f.price)}
-                          </td>
+                  <div className="surface-elevated rounded-lg overflow-hidden">
+                    <table className="w-full text-left text-xs font-mono-num">
+                      <thead>
+                        <tr className="border-b hairline-border text-[var(--ink-secondary)]">
+                          <th className="py-2.5 px-3 font-medium">Date</th>
+                          <th className="py-2.5 px-3 font-medium">Side</th>
+                          <th className="py-2.5 px-3 font-medium">Shares</th>
+                          <th className="py-2.5 px-3 font-medium text-right">Price</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+                      </thead>
+                      <tbody className="divide-y hairline-border">
+                        {trade.fills.map((f) => (
+                          <tr key={f.id}>
+                            <td className="py-2.5 px-3">
+                              {formatDateShort(f.executedAt)}
+                            </td>
+                            <td
+                              className={`py-2.5 px-3 font-semibold ${
+                                f.side === "BUY"
+                                  ? "text-[var(--signal-bull)]"
+                                  : "text-[var(--signal-bear)]"
+                              }`}
+                            >
+                              {f.side}
+                            </td>
+                            <td className="py-2.5 px-3">{f.quantity}</td>
+                            <td className="py-2.5 px-3 text-right">
+                              {formatPrice(f.price)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
             </div>
-          </motion.aside>
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>

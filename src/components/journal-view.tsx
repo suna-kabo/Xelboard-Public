@@ -50,7 +50,6 @@ export function JournalView({
 
   return (
     <div className="space-y-4">
-      {/* Filter Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center p-1 rounded-md surface-elevated text-xs">
@@ -93,7 +92,7 @@ export function JournalView({
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-56">
+          <div className="relative flex-1 sm:w-64">
             <Search className="w-3.5 h-3.5 text-[var(--ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -114,28 +113,34 @@ export function JournalView({
         </div>
       </div>
 
-      {/* Ledger Table */}
       {filtered.length === 0 ? (
         <div className="surface-panel rounded-lg p-10 text-center text-sm text-[var(--ink-secondary)]">
           {t.journal.empty}
         </div>
       ) : (
         <div className="surface-panel rounded-lg overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[720px]">
+          <table className="w-full text-left border-collapse min-w-[1160px]">
             <thead>
               <tr className="border-b hairline-border text-xs text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/60">
                 <th className="py-3 px-4 font-medium">Ticker</th>
-                <th className="py-3 px-4 font-medium">Strategy</th>
-                <th className="py-3 px-4 font-medium">Entry → Exit</th>
-                <th className="py-3 px-4 font-medium">Stop ADR %</th>
-                <th className="py-3 px-4 font-medium">RR · P&L</th>
-                <th className="py-3 px-4 font-medium">Hold</th>
+                <th className="py-3 px-3 font-medium">Strategy</th>
+                <th className="py-3 px-3 font-medium">Entry → Exit Date</th>
+                <th className="py-3 px-3 font-medium">Entry → Current / Exit</th>
+                <th className="py-3 px-3 font-medium">Stop-Loss</th>
+                <th className="py-3 px-3 font-medium">Position Size</th>
+                <th className="py-3 px-3 font-medium">Risk %</th>
+                <th className="py-3 px-3 font-medium">Stop ADR %</th>
+                <th className="py-3 px-3 font-medium">ADR %</th>
+                <th className="py-3 px-3 font-medium">RR · P&L</th>
+                <th className="py-3 px-3 font-medium">Hold</th>
                 <th className="py-3 px-4 font-medium text-right">Grade / Status</th>
               </tr>
             </thead>
             <tbody className="divide-y hairline-border">
               {filtered.map((tr, idx) => {
                 const pnlColor = getPnlColorClass(tr.metrics.pnlDollar);
+                const activeShares =
+                  tr.status === "OPEN" ? tr.openShares : tr.totalEntryShares;
                 return (
                   <motion.tr
                     key={tr.id}
@@ -152,39 +157,62 @@ export function JournalView({
                         </span>
                         <DirectionBadge direction={tr.direction} />
                       </div>
-                      <div className="text-[11px] font-mono-num text-[var(--ink-secondary)] mt-0.5">
-                        {formatDateShort(tr.entryDate)} →{" "}
-                        {tr.status === "CLOSED" ? formatDateShort(tr.exitDate) : "Open"}
+                      <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">
+                        {tr.broker}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs">
-                      <div className="font-medium">{tr.entryStrategy}</div>
-                      <div className="text-[var(--ink-secondary)]">{tr.broker}</div>
+                    <td className="py-3 px-3 text-xs font-medium whitespace-nowrap">
+                      {tr.entryStrategy}
                     </td>
-                    <td className="py-3 px-4 font-mono-num text-xs">
-                      <div>
-                        {formatPrice(tr.entryPrice)} →{" "}
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap text-[var(--ink-secondary)]">
+                      {formatDateShort(tr.entryDate)} →{" "}
+                      {tr.status === "CLOSED" ? formatDateShort(tr.exitDate) : "Open"}
+                    </td>
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
+                      {formatPrice(tr.entryPrice)} →{" "}
+                      <span className="font-semibold">
                         {tr.status === "CLOSED"
                           ? formatPrice(tr.exitPrice)
                           : formatPrice(tr.currentPrice)}
-                      </div>
-                      <div className="text-[var(--ink-secondary)] mt-0.5">
-                        Stop {formatPrice(tr.stopLossPrice)}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
+                      <div>{formatPrice(tr.stopLossPrice)}</div>
+                      <div className="text-[11px] text-[var(--ink-secondary)]">
+                        {formatPct(tr.metrics.stopDistancePct, 1)}
                       </div>
                     </td>
-                    <td className="py-3 px-4 font-mono-num text-xs">
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
+                      <div className="font-medium">
+                        {formatPct(tr.metrics.positionSizePct, 1)} ·{" "}
+                        {formatMoney(tr.metrics.positionValue)}
+                      </div>
+                      <div className="text-[11px] text-[var(--ink-secondary)]">
+                        {activeShares} shares
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
+                      {formatPct(tr.metrics.riskPct, 2)}
+                    </td>
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
                       {formatPct(tr.metrics.stopLossAdrPct, 0)}
                     </td>
-                    <td className={`py-3 px-4 font-mono-num text-xs ${pnlColor}`}>
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
+                      {formatPct(tr.currentAdrPct, 1)}
+                    </td>
+                    <td className={`py-3 px-3 font-mono-num text-xs whitespace-nowrap ${pnlColor}`}>
                       <div className="font-semibold text-sm">
                         {formatR(tr.metrics.rr)}
                       </div>
-                      <div>{formatMoney(tr.metrics.pnlDollar, true)}</div>
+                      <div>
+                        {formatMoney(tr.metrics.pnlDollar, true)} (
+                        {formatPct(tr.metrics.pnlPct, 1, true)})
+                      </div>
                     </td>
-                    <td className="py-3 px-4 font-mono-num text-xs">
+                    <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">
                       {tr.metrics.holdDays}d
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
                         {tr.executionGrade && (
                           <span className="px-2 py-0.5 text-xs font-mono-num rounded surface-elevated font-semibold">

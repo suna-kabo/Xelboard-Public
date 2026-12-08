@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Loader2, Play, ShieldCheck, Sparkles, Terminal } from "lucide-react";
+import { ChevronDown, Loader2, Play, ShieldCheck, Sparkles, Terminal } from "lucide-react";
 import { toast } from "sonner";
 import type { SettingsRow, SyncLogRow } from "@/types/journal";
 import { useAppPrefs } from "./providers";
@@ -102,7 +102,7 @@ export function ConnectionsView({
       if (!res.ok) throw new Error("Failed");
       const data = (await res.json()) as { settings: SettingsRow };
       onSettingsUpdated(data.settings);
-      toast.success("Playbook settings updated");
+      toast.success("Account settings updated");
     } catch {
       toast.error("Failed to save settings.");
     } finally {
@@ -112,12 +112,17 @@ export function ConnectionsView({
 
   return (
     <div className="space-y-6">
-      {/* Playbook Settings */}
+      {/* 1. Account & Risk Settings */}
       <form
         onSubmit={handleSaveSettings}
         className="surface-panel rounded-lg p-5 space-y-4"
       >
-        <h2 className="text-sm font-semibold">{t.connections.playbookSettings}</h2>
+        <div>
+          <h2 className="text-sm font-semibold">{t.connections.playbookSettings}</h2>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            {t.connections.accountEquityHint}
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
@@ -126,7 +131,7 @@ export function ConnectionsView({
             </label>
             <input
               type="number"
-              step="100"
+              step="0.01"
               value={accountEquity}
               onChange={(e) => setAccountEquity(e.target.value)}
               className="w-full px-3 py-2 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
@@ -172,49 +177,7 @@ export function ConnectionsView({
         </div>
       </form>
 
-      {/* Demo Sync + Local Broker Sync */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <section className="surface-panel rounded-lg p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">{t.connections.demoTitle}</h3>
-          </div>
-          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-            {t.connections.demoDesc}
-          </p>
-          <button
-            type="button"
-            onClick={onRunDemoSync}
-            disabled={syncingDemo}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md bg-[var(--signal-bull)] text-white hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
-          >
-            {syncingDemo ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Play className="w-3.5 h-3.5" />
-            )}
-            <span>{syncingDemo ? t.actions.syncing : t.actions.demoSync}</span>
-          </button>
-        </section>
-
-        <section className="surface-panel rounded-lg p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[var(--signal-bull)]" />
-            <h3 className="text-sm font-semibold">{t.connections.localCliTitle}</h3>
-          </div>
-          <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-            {t.connections.localCliDesc}
-          </p>
-          <div className="surface-elevated rounded-md p-3 font-mono-num text-xs space-y-1.5 overflow-x-auto">
-            <div className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
-              <Terminal className="w-3.5 h-3.5" />
-              <span>Run on your local PC (with IBKR Gateway / Futu OpenD open):</span>
-            </div>
-            <code>npm run sync:brokers -- --broker=all</code>
-          </div>
-        </section>
-      </div>
-
-      {/* Server-Side BYOK AI Exit Agent */}
+      {/* 2. Server-Side AI Exit Agent */}
       <section className="surface-panel rounded-lg p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -242,15 +205,15 @@ export function ConnectionsView({
             <span>{aiStatus?.providerHost ?? "—"}</span>
           </div>
           <div className="surface-elevated rounded-md p-3">
-            <span className="text-[var(--ink-secondary)] block">Model</span>
+            <span className="text-[var(--ink-secondary)] block">Primary Model</span>
             <span>{aiStatus?.model ?? "—"}</span>
           </div>
         </div>
 
         <div className="surface-elevated rounded-md p-3 font-mono-num text-xs space-y-1 overflow-x-auto text-[var(--ink-secondary)]">
-          <div>AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai</div>
-          <div>AI_API_KEY=your_server_only_key</div>
-          <div>AI_MODEL=gemini-2.5-flash</div>
+          <div>AI_BASE_URL=https://api.groq.com/openai/v1</div>
+          <div>AI_API_KEY=your_groq_key</div>
+          <div>AI_MODEL=llama-3.3-70b-versatile</div>
         </div>
 
         <div className="flex justify-end">
@@ -266,7 +229,7 @@ export function ConnectionsView({
         </div>
       </section>
 
-      {/* Sync History */}
+      {/* 3. Recent Sync History */}
       <section className="surface-panel rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b hairline-border text-sm font-semibold">
           {t.connections.syncHistory}
@@ -274,30 +237,77 @@ export function ConnectionsView({
         {logs.length === 0 ? (
           <p className="p-6 text-xs text-[var(--ink-secondary)]">—</p>
         ) : (
-          <table className="w-full text-left text-xs font-mono-num">
-            <thead>
-              <tr className="border-b hairline-border text-[var(--ink-secondary)]">
-                <th className="py-2.5 px-4 font-medium">Date</th>
-                <th className="py-2.5 px-4 font-medium">Broker</th>
-                <th className="py-2.5 px-4 font-medium">Fills</th>
-                <th className="py-2.5 px-4 font-medium">Message</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y hairline-border">
-              {logs.map((log) => (
-                <tr key={log.id}>
-                  <td className="py-2.5 px-4">{formatDateShort(log.createdAt)}</td>
-                  <td className="py-2.5 px-4">{log.broker}</td>
-                  <td className="py-2.5 px-4">+{log.fillsImported}</td>
-                  <td className="py-2.5 px-4 font-sans text-[var(--ink-secondary)]">
-                    {log.message}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs font-mono-num">
+              <thead>
+                <tr className="border-b hairline-border text-[var(--ink-secondary)]">
+                  <th className="py-2.5 px-4 font-medium">Date</th>
+                  <th className="py-2.5 px-4 font-medium">Broker</th>
+                  <th className="py-2.5 px-4 font-medium">Fills</th>
+                  <th className="py-2.5 px-4 font-medium">Message</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y hairline-border">
+                {logs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="py-2.5 px-4 whitespace-nowrap">
+                      {formatDateShort(log.createdAt)}
+                    </td>
+                    <td className="py-2.5 px-4">{log.broker}</td>
+                    <td className="py-2.5 px-4">+{log.fillsImported}</td>
+                    <td className="py-2.5 px-4 font-sans text-[var(--ink-secondary)]">
+                      {log.message}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
+
+      {/* Collapsible Demo & Local CLI Tools */}
+      <details className="surface-panel rounded-lg overflow-hidden group">
+        <summary className="px-5 py-3.5 text-xs font-medium text-[var(--ink-secondary)] cursor-pointer flex items-center justify-between hover:text-[var(--ink-primary)] transition">
+          <span>{t.connections.advancedTools}</span>
+          <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="p-5 pt-2 grid grid-cols-1 lg:grid-cols-2 gap-4 border-t hairline-border">
+          <div className="surface-elevated rounded-lg p-4 space-y-2.5">
+            <h4 className="text-xs font-semibold">{t.connections.demoTitle}</h4>
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              {t.connections.demoDesc}
+            </p>
+            <button
+              type="button"
+              onClick={onRunDemoSync}
+              disabled={syncingDemo}
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md bg-[var(--signal-bull)] text-white hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
+            >
+              {syncingDemo ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+              <span>{syncingDemo ? t.actions.syncing : t.actions.demoSync}</span>
+            </button>
+          </div>
+
+          <div className="surface-elevated rounded-lg p-4 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[var(--signal-bull)]" />
+              <h4 className="text-xs font-semibold">{t.connections.localCliTitle}</h4>
+            </div>
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+              {t.connections.localCliDesc}
+            </p>
+            <div className="rounded-md p-2.5 bg-[var(--bg-canvas)] border hairline-border font-mono-num text-xs flex items-center gap-2 overflow-x-auto">
+              <Terminal className="w-3.5 h-3.5 shrink-0 text-[var(--ink-secondary)]" />
+              <code>Sync-Xelboard.bat</code>
+            </div>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

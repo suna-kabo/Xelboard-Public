@@ -38,6 +38,7 @@ export interface IngestFillsOptions {
   incomingFills: RawFillInput[];
   openStops?: Record<string, number>;
   pruneBefore?: Date;
+  accountEquity?: number;
   fetchTelemetry?: boolean;
   useDemoPresets?: boolean;
 }
@@ -58,9 +59,18 @@ export async function ingestBrokerFills(
     incomingFills,
     openStops,
     pruneBefore,
+    accountEquity,
     fetchTelemetry = true,
     useDemoPresets = false,
   } = options;
+
+  if (accountEquity != null && accountEquity > 0) {
+    await getOrCreateSettings();
+    await db
+      .update(settings)
+      .set({ accountEquity, updatedAt: new Date() })
+      .where(eq(settings.id, 1));
+  }
 
   if (pruneBefore) {
     await db

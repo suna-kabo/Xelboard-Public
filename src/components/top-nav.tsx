@@ -35,9 +35,13 @@ export function TopNav({
 
   return (
     <header className="sticky top-0 z-30 border-b hairline-border bg-[var(--bg-canvas)]/90 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-        {/* Brand */}
-        <div className="flex items-center gap-2.5 shrink-0">
+      <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => onSelectTab("positions")}
+          className="flex items-center gap-2.5 shrink-0 rounded-md px-1.5 py-1 hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition"
+          title="Go to Positions"
+        >
           <svg
             width="20"
             height="20"
@@ -65,9 +69,8 @@ export function TopNav({
           <span className="text-sm font-semibold tracking-tight hidden sm:inline">
             {t.appName}
           </span>
-        </div>
+        </button>
 
-        {/* Segmented Tabs */}
         <nav
           aria-label="Primary"
           className="flex items-center p-1 rounded-lg surface-elevated overflow-x-auto no-scrollbar max-w-full"
@@ -106,7 +109,6 @@ export function TopNav({
           })}
         </nav>
 
-        {/* Actions */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"

@@ -8,7 +8,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from futu import OpenSecTradeContext, RET_OK, TrdEnv, TrdMarket
+from futu import Currency, OpenSecTradeContext, RET_OK, TrdEnv, TrdMarket
 
 ACTIVE_ORDER_STATUSES = {"SUBMITTED", "SUBMITTING", "WAITING_SUBMIT", "FILLED_PART"}
 STOP_ORDER_TYPES = {
@@ -151,14 +151,27 @@ def main() -> int:
         elif ret_orders != RET_OK:
             print(f"[Futu] Warning querying active orders: {orders_df}", file=sys.stderr)
 
-        payload = json.dumps(
-            {
-                "broker": "Futu",
-                "fills": fills,
-                "openStops": open_stops,
-                "pruneBefore": f"{start_str}T00:00:00Z",
-            }
-        ).encode("utf-8")
+        account_equity: float | None = None
+        ret_acc, acc_df = trd_ctx.accinfo_query(trd_env=trd_env, currency=Currency.USD)
+        if ret_acc == RET_OK and acc_df is not None and not acc_df.empty:
+            raw_assets = acc_df.iloc[0].get("total_assets")
+            if raw_assets not in (None, "", "N/A"):
+                val = float(raw_assets)
+                if val > 0:
+                    account_equity = val
+        elif ret_acc != RET_OK:
+            print(f"[Futu] Warning querying account info: {acc_df}", file=sys.stderr)
+
+        payload_dict: dict[str, object] = {
+            "broker": "Futu",
+            "fills": fills,
+            "openStops": open_stops,
+            "pruneBefore": f"{start_str}T00:00:00Z",
+        }
+        if account_equity is not None:
+            payload_dict["accountEquity"] = account_equity
+
+        payload = json.dumps(payload_dict).encode("utf-8")
         req = urllib.request.Request(
             f"{app_url}/api/sync",
             data=payload,
@@ -170,8 +183,9 @@ def main() -> int:
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             body = json.loads(resp.read().decode("utf-8"))
+            eq_note = f", USD equity: ${account_equity:,.2f}" if account_equity else ""
             print(
-                f"[Futu] {body.get('message', 'Sync complete.')} (Active stops detected: {len(open_stops)})"
+                f"[Futu] {body.get('message', 'Sync complete.')} (Active stops: {len(open_stops)}{eq_note})"
             )
         return 0
     except urllib.error.HTTPError as err:

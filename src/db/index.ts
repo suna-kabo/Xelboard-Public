@@ -126,6 +126,14 @@ const SCHEMA_STATEMENTS = [
     model_used TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `CREATE TABLE IF NOT EXISTS ai_chat_messages (
+    id TEXT PRIMARY KEY,
+    trade_id TEXT NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    model_used TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
   `INSERT INTO settings (id, account_equity, default_risk_pct, trail_ema, first_trim_r)
    VALUES (1, 100000, 1.0, '10', 3.0)
    ON CONFLICT (id) DO NOTHING`,

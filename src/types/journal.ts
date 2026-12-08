@@ -1,4 +1,11 @@
-import type { AiReviewRow, FillRow, SettingsRow, SyncLogRow, TradeRow } from "@/db/schema";
+import type {
+  AiChatMessageRow,
+  AiReviewRow,
+  FillRow,
+  SettingsRow,
+  SyncLogRow,
+  TradeRow,
+} from "@/db/schema";
 import type { ComputedTradeMetrics, PortfolioSummary } from "@/lib/trade-math";
 
 export interface EnrichedTradeDto extends TradeRow {
@@ -13,4 +20,10 @@ export interface TradesApiResponse {
   settings: SettingsRow;
 }
 
-export type { AiReviewRow, PortfolioSummary, SettingsRow, SyncLogRow };
+export type {
+  AiChatMessageRow,
+  AiReviewRow,
+  PortfolioSummary,
+  SettingsRow,
+  SyncLogRow,
+};

@@ -103,8 +103,20 @@ export const aiReviews = pgTable("ai_reviews", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const aiChatMessages = pgTable("ai_chat_messages", {
+  id: text("id").primaryKey(),
+  tradeId: text("trade_id")
+    .notNull()
+    .references(() => trades.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  modelUsed: text("model_used"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type SettingsRow = typeof settings.$inferSelect;
 export type TradeRow = typeof trades.$inferSelect;
 export type FillRow = typeof fills.$inferSelect;
 export type SyncLogRow = typeof syncLogs.$inferSelect;
 export type AiReviewRow = typeof aiReviews.$inferSelect;
+export type AiChatMessageRow = typeof aiChatMessages.$inferSelect;

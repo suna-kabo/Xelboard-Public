@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   AiAgentError,
   buildExitReviewPrompt,
+  chatTradeExitCoach,
   generateTradeExitReview,
   getAiConfigStatus,
 } from "./ai-exit-agent";
@@ -28,12 +29,12 @@ const sampleTrade: TradeRow = {
   currentPrice: 136.0,
   entryAdrPct: 4.1,
   currentAdrPct: 4.2,
-  ema9: 131.5,
-  ema10: 130.8,
-  ema20: 127.0,
-  ema50: 120.0,
-  sma200: 108.0,
-  rsi14: 66.2,
+  ema9: null,
+  ema10: null,
+  ema20: null,
+  ema50: null,
+  sma200: null,
+  rsi14: null,
   nextEarningsDate: "2027-02-24",
   sector: "Semiconductors",
   executionGrade: "A",
@@ -59,30 +60,31 @@ describe("ai-exit-agent", () => {
     delete process.env.AI_MODEL;
   });
 
-  it("redacts API key in getAiConfigStatus and throws AI_NOT_CONFIGURED when missing", async () => {
+  it("redacts API key and auto-appends Groq rotation models", async () => {
     delete process.env.AI_API_KEY;
     delete process.env.AI_MODEL;
-    const statusUnset = getAiConfigStatus();
-    expect(statusUnset.configured).toBe(false);
+    expect(getAiConfigStatus().configured).toBe(false);
 
     const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
     await expect(
       generateTradeExitReview(sampleTrade, metrics, sampleSettings, [])
     ).rejects.toMatchObject({ code: "AI_NOT_CONFIGURED" });
 
-    process.env.AI_BASE_URL = "https://openrouter.ai/api/v1";
-    process.env.AI_API_KEY = "super-secret-key";
-    process.env.AI_MODEL = "google/gemma-4-26b-a4b-it:free";
+    process.env.AI_BASE_URL = "https://api.groq.com/openai/v1";
+    process.env.AI_API_KEY = "gsk_super_secret";
+    process.env.AI_MODEL = "llama-3.3-70b-versatile";
 
-    const statusSet = getAiConfigStatus();
-    expect(statusSet.configured).toBe(true);
-    expect(statusSet.providerHost).toBe("openrouter.ai");
-    expect(statusSet.model).toBe("google/gemma-4-26b-a4b-it:free");
-    expect(statusSet.models.length).toBeGreaterThan(1);
-    expect(JSON.stringify(statusSet)).not.toContain("super-secret-key");
+    const status = getAiConfigStatus();
+    expect(status.configured).toBe(true);
+    expect(status.providerHost).toBe("api.groq.com");
+    expect(status.models).toEqual([
+      "llama-3.3-70b-versatile",
+      "llama-3.1-8b-instant",
+    ]);
+    expect(JSON.stringify(status)).not.toContain("gsk_super_secret");
   });
 
-  it("builds prompt without EMA/RSI noise and includes deterministic ADR & news", () => {
+  it("builds prompt without EMA/RSI noise and includes deterministic position sizing & news", () => {
     const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
     const prompt = buildExitReviewPrompt(sampleTrade, metrics, sampleSettings, [
       {
@@ -93,16 +95,16 @@ describe("ai-exit-agent", () => {
       },
     ]);
     expect(prompt.user).toContain("Direction: LONG");
+    expect(prompt.user).toContain("Position Size:");
     expect(prompt.user).toContain("NVDA ships Blackwell cluster");
-    expect(prompt.user).toContain("Stop-Loss ADR %:");
     expect(prompt.user).not.toContain("RSI14=");
     expect(prompt.user).not.toContain("EMA9=");
   });
 
-  it("auto-rotates from a failing/429 model to the next working model", async () => {
-    process.env.AI_BASE_URL = "https://api.openai.com/v1";
-    process.env.AI_API_KEY = "sk-test";
-    process.env.AI_MODEL = "model-a,model-b";
+  it("auto-rotates on 429 during chatTradeExitCoach and returns reply + modelUsed", async () => {
+    process.env.AI_BASE_URL = "https://api.groq.com/openai/v1";
+    process.env.AI_API_KEY = "gsk_test";
+    process.env.AI_MODEL = "llama-3.3-70b-versatile";
 
     const metrics = computeTradeMetrics(sampleTrade, sampleSettings);
 
@@ -114,17 +116,7 @@ describe("ai-exit-agent", () => {
             choices: [
               {
                 message: {
-                  content: JSON.stringify({
-                    verdict: "Tighten Stop",
-                    suggestedTrailingStop: 130.5,
-                    trailingStopBasis: "Prior session low",
-                    nextScaleOutPrice: 143.0,
-                    nextScaleOutR: 5.0,
-                    scaleOutPlan: "Trim 15% near +5R.",
-                    entryReview: "Clean ORH breakout entry.",
-                    rationale: "Strong +3R expansion above entry ADR.",
-                    riskFlags: [],
-                  }),
+                  content: "• Tighten Stop-Loss to **$128.50**\n• Trim 25% near **$143.00 (+5R)**",
                 },
               },
             ],
@@ -133,14 +125,16 @@ describe("ai-exit-agent", () => {
         )
       );
 
-    const result = await generateTradeExitReview(
+    const res = await chatTradeExitCoach(
       sampleTrade,
       metrics,
       sampleSettings,
-      []
+      [],
+      [],
+      "Should I hold or tighten stop?"
     );
-    expect(result.modelUsed).toBe("model-b");
-    expect(result.output.suggestedTrailingStop).toBe(130.5);
+    expect(res.modelUsed).toBe("llama-3.1-8b-instant");
+    expect(res.reply).toContain("$128.50");
   });
 
   it("throws AiAgentError when all candidate models fail", async () => {

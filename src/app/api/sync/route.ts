@@ -19,6 +19,7 @@ const syncPayloadSchema = z.object({
   ),
   openStops: z.record(z.string(), z.number().positive()).optional(),
   pruneBefore: z.string().datetime().optional(),
+  accountEquity: z.number().positive().max(100_000_000).optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -46,6 +47,7 @@ export async function POST(request: NextRequest) {
       pruneBefore: parsed.data.pruneBefore
         ? new Date(parsed.data.pruneBefore)
         : undefined,
+      accountEquity: parsed.data.accountEquity,
       fetchTelemetry: true,
       useDemoPresets: false,
     });

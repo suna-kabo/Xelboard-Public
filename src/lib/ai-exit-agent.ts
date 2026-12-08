@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { NewsItem, SettingsRow, TradeRow } from "@/db/schema";
+import type { AiChatMessageRow, NewsItem, SettingsRow, TradeRow } from "@/db/schema";
 import type { ComputedTradeMetrics } from "./trade-math";
 
 export type AiErrorCode =
@@ -23,6 +23,11 @@ export interface AiConfigStatus {
   model: string | null;
   models: string[];
 }
+
+export const GROQ_FREE_ROTATION = [
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
+];
 
 export const OPENROUTER_FREE_ROTATION = [
   "google/gemma-4-26b-a4b-it:free",
@@ -55,10 +60,13 @@ function readAiEnv() {
     .map((m) => m.trim())
     .filter(Boolean);
 
-  const isOpenRouter = baseUrl.toLowerCase().includes("openrouter.ai");
-  const models = isOpenRouter
-    ? [...new Set([...rawModels, ...OPENROUTER_FREE_ROTATION])]
-    : rawModels;
+  const lowerUrl = baseUrl.toLowerCase();
+  let models = rawModels;
+  if (lowerUrl.includes("groq.com")) {
+    models = [...new Set([...rawModels, ...GROQ_FREE_ROTATION])];
+  } else if (lowerUrl.includes("openrouter.ai")) {
+    models = [...new Set([...rawModels, ...OPENROUTER_FREE_ROTATION])];
+  }
 
   return { baseUrl, apiKey, models };
 }
@@ -92,127 +100,18 @@ function stripJsonFences(raw: string): string {
   return trimmed;
 }
 
-export async function testAiConnection(): Promise<{
-  ok: boolean;
-  latencyMs: number | null;
-  model: string | null;
-  error?: string;
-}> {
-  const { baseUrl, apiKey, models } = readAiEnv();
-  if (!apiKey || models.length === 0) {
-    return {
-      ok: false,
-      latencyMs: null,
-      model: models[0] ?? null,
-      error: "AI_API_KEY and AI_MODEL must be configured in server environment variables.",
-    };
-  }
-
-  let lastError = "Connection failed.";
-  const started = Date.now();
-
-  for (const model of models) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    try {
-      const res = await fetch(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 8,
-          temperature: 0,
-          messages: [{ role: "user", content: "Reply OK" }],
-        }),
-      });
-
-      if (res.ok) {
-        return {
-          ok: true,
-          latencyMs: Date.now() - started,
-          model,
-        };
-      }
-      lastError = `${model} returned HTTP ${res.status}.`;
-    } catch (err) {
-      lastError = `${model}: ${err instanceof Error ? err.message : "timeout/network error"}`;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  return {
-    ok: false,
-    latencyMs: Date.now() - started,
-    model: models[0] ?? null,
-    error: lastError,
-  };
+interface ChatMessagePayload {
+  role: "system" | "user" | "assistant";
+  content: string;
 }
 
-export function buildExitReviewPrompt(
-  trade: TradeRow,
-  metrics: ComputedTradeMetrics,
-  settings: Pick<SettingsRow, "firstTrimR" | "defaultRiskPct">,
-  newsItems: NewsItem[]
-): { system: string; user: string } {
-  const system = [
-    "You are a concise US equities swing-trading exit execution and entry review analyst.",
-    "Do NOT invent numbers or recalculate P&L/R-multiples; trust the deterministic telemetry provided.",
-    "Adapt to the trader's direction (LONG or SHORT), strategy, ADR%, stop distance, and trim threshold.",
-    "Prioritize concrete actionable price levels: suggestedTrailingStop and nextScaleOutPrice (in USD), with clear risk flags.",
-    "Return ONLY valid JSON matching this schema:",
-    "{",
-    '  "verdict": "Hold" | "Tighten Stop" | "Trim Partial" | "Exit",',
-    '  "suggestedTrailingStop": number | null,',
-    '  "trailingStopBasis": string,',
-    '  "nextScaleOutPrice": number | null,',
-    '  "nextScaleOutR": number | null,',
-    '  "scaleOutPlan": string,',
-    '  "entryReview": string,',
-    '  "rationale": string,',
-    '  "riskFlags": string[]',
-    "}",
-  ].join("\n");
-
-  const fmt = (v: number | null | undefined, suffix = "") =>
-    v != null && Number.isFinite(v) ? `${v.toFixed(2)}${suffix}` : "unavailable";
-
-  const newsBlock =
-    newsItems.length > 0
-      ? newsItems
-          .map(
-            (n, i) =>
-              `${i + 1}. ${n.title} (${n.publisher}, ${n.publishedAt ?? "date unknown"})`
-          )
-          .join("\n")
-      : "No recent news available.";
-
-  const user = [
-    `Ticker: ${trade.ticker} | Direction: ${trade.direction} | Status: ${trade.status}`,
-    `Strategy: ${trade.entryStrategy} | Thesis: ${trade.entryThesis || "none recorded"}`,
-    `Entry Price: ${fmt(trade.entryPrice)} | Current Price: ${fmt(trade.currentPrice)} | Active Stop: ${fmt(trade.stopLossPrice)} | Initial 1R Stop: ${fmt(trade.initialStopLossPrice)}`,
-    `Open Shares: ${trade.openShares} / ${trade.totalEntryShares} | Hold Days: ${metrics.holdDays}`,
-    `Deterministic RR: ${fmt(metrics.rr, "R")} | Initial Risk %: ${fmt(metrics.riskPct, "%")} | Open Heat %: ${fmt(metrics.openRiskPct, "%")}`,
-    `Entry ADR %: ${fmt(trade.entryAdrPct, "%")} | Current ADR %: ${fmt(trade.currentAdrPct, "%")} | Stop-Loss ADR %: ${fmt(metrics.stopLossAdrPct, "%")} | Stop Dist %: ${fmt(metrics.stopDistancePct, "%")}`,
-    `Trader Playbook Preferences: First Trim Target=${settings.firstTrimR}R, Default Risk=${settings.defaultRiskPct}%`,
-    `Next Earnings Date: ${trade.nextEarningsDate || "unknown"}`,
-    `Recent News:\n${newsBlock}`,
-  ].join("\n");
-
-  return { system, user };
-}
-
-export async function generateTradeExitReview(
-  trade: TradeRow,
-  metrics: ComputedTradeMetrics,
-  settings: Pick<SettingsRow, "firstTrimR" | "defaultRiskPct">,
-  newsItems: NewsItem[],
-  timeoutPerModelMs = 12000
-): Promise<{ output: AiReviewOutput; modelUsed: string }> {
+async function callChatCompletionWithRotation<T>(options: {
+  messages: ChatMessagePayload[];
+  temperature: number;
+  maxTokens?: number;
+  timeoutPerModelMs: number;
+  parseContent: (raw: string, model: string) => T;
+}): Promise<{ result: T; modelUsed: string; latencyMs: number }> {
   const { baseUrl, apiKey, models } = readAiEnv();
   if (!apiKey || models.length === 0) {
     throw new AiAgentError(
@@ -221,12 +120,12 @@ export async function generateTradeExitReview(
     );
   }
 
-  const { system, user } = buildExitReviewPrompt(trade, metrics, settings, newsItems);
+  const started = Date.now();
   let lastError: AiAgentError | null = null;
 
   for (const model of models) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutPerModelMs);
+    const timer = setTimeout(() => controller.abort(), options.timeoutPerModelMs);
 
     try {
       const res = await fetch(`${baseUrl}/chat/completions`, {
@@ -238,11 +137,9 @@ export async function generateTradeExitReview(
         },
         body: JSON.stringify({
           model,
-          temperature: 0.2,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
+          temperature: options.temperature,
+          ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+          messages: options.messages,
         }),
       });
 
@@ -266,29 +163,16 @@ export async function generateTradeExitReview(
         continue;
       }
 
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(stripJsonFences(content));
-      } catch {
-        lastError = new AiAgentError(
-          "AI_INVALID_RESPONSE",
-          `${model} response was not valid JSON.`
-        );
-        continue;
-      }
-
-      const validated = aiReviewOutputSchema.safeParse(parsedJson);
-      if (!validated.success) {
-        lastError = new AiAgentError(
-          "AI_INVALID_RESPONSE",
-          `${model} JSON did not match expected exit review schema.`
-        );
-        continue;
-      }
-
-      return { output: validated.data, modelUsed: model };
+      const parsed = options.parseContent(content, model);
+      return {
+        result: parsed,
+        modelUsed: model,
+        latencyMs: Date.now() - started,
+      };
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
+      if (err instanceof AiAgentError) {
+        lastError = err;
+      } else if (err instanceof Error && err.name === "AbortError") {
         lastError = new AiAgentError("AI_TIMEOUT", `${model} timed out.`);
       } else {
         lastError = new AiAgentError(
@@ -305,4 +189,192 @@ export async function generateTradeExitReview(
     lastError ??
     new AiAgentError("AI_UPSTREAM_ERROR", "All configured AI models failed.")
   );
+}
+
+export async function testAiConnection(): Promise<{
+  ok: boolean;
+  latencyMs: number | null;
+  model: string | null;
+  error?: string;
+}> {
+  const status = getAiConfigStatus();
+  if (!status.configured) {
+    return {
+      ok: false,
+      latencyMs: null,
+      model: status.model,
+      error:
+        "AI_API_KEY and AI_MODEL must be configured in server environment variables.",
+    };
+  }
+
+  try {
+    const res = await callChatCompletionWithRotation({
+      messages: [{ role: "user", content: "Reply OK" }],
+      temperature: 0,
+      maxTokens: 8,
+      timeoutPerModelMs: 12000,
+      parseContent: (raw) => raw.trim(),
+    });
+    return {
+      ok: true,
+      latencyMs: res.latencyMs,
+      model: res.modelUsed,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      latencyMs: null,
+      model: status.model,
+      error: err instanceof Error ? err.message : "Connection failed.",
+    };
+  }
+}
+
+function buildTradeTelemetryContext(
+  trade: TradeRow,
+  metrics: ComputedTradeMetrics,
+  settings: Pick<SettingsRow, "accountEquity" | "firstTrimR" | "defaultRiskPct">,
+  newsItems: NewsItem[]
+): string {
+  const fmt = (v: number | null | undefined, suffix = "") =>
+    v != null && Number.isFinite(v) ? `${v.toFixed(2)}${suffix}` : "unavailable";
+
+  const newsBlock =
+    newsItems.length > 0
+      ? newsItems
+          .map(
+            (n, i) =>
+              `${i + 1}. ${n.title} (${n.publisher}, ${n.publishedAt ?? "date unknown"})`
+          )
+          .join("\n")
+      : "No recent news available.";
+
+  return [
+    `Ticker: ${trade.ticker} | Direction: ${trade.direction} | Status: ${trade.status}`,
+    `Strategy: ${trade.entryStrategy} | Thesis: ${trade.entryThesis || "none recorded"}`,
+    `Account Value: $${settings.accountEquity.toFixed(2)} | Position Size: ${fmt(metrics.positionValue)} (${fmt(metrics.positionSizePct, "%")} of account, ${trade.openShares} open shares / ${trade.totalEntryShares} total)`,
+    `Entry Price: ${fmt(trade.entryPrice)} | Current Price: ${fmt(trade.currentPrice)} | Active Stop: ${fmt(trade.stopLossPrice)} | Initial 1R Stop: ${fmt(trade.initialStopLossPrice)}`,
+    `Hold Days: ${metrics.holdDays} | Deterministic RR: ${fmt(metrics.rr, "R")} | Initial Risk %: ${fmt(metrics.riskPct, "%")} | Open Heat %: ${fmt(metrics.openRiskPct, "%")}`,
+    `Entry ADR %: ${fmt(trade.entryAdrPct, "%")} | Current ADR %: ${fmt(trade.currentAdrPct, "%")} | Stop-Loss ADR %: ${fmt(metrics.stopLossAdrPct, "%")} | Stop Dist %: ${fmt(metrics.stopDistancePct, "%")}`,
+    `Trader Preferences: First Trim Target=${settings.firstTrimR}R, Default Risk=${settings.defaultRiskPct}%`,
+    `Silent Background News (use to judge catalyst/risk, do not dump raw URLs):\n${newsBlock}`,
+  ].join("\n");
+}
+
+export function buildExitReviewPrompt(
+  trade: TradeRow,
+  metrics: ComputedTradeMetrics,
+  settings: Pick<SettingsRow, "accountEquity" | "firstTrimR" | "defaultRiskPct">,
+  newsItems: NewsItem[]
+): { system: string; user: string } {
+  const system = [
+    "You are a concise US equities swing-trading exit execution and entry review analyst.",
+    "Do NOT invent numbers or recalculate P&L/R-multiples; trust the deterministic telemetry provided.",
+    "Adapt to the trader's direction (LONG or SHORT), strategy, ADR%, stop distance, and trim threshold.",
+    "Prioritize concrete actionable price levels: suggestedTrailingStop and nextScaleOutPrice (in USD), with clear risk flags.",
+    "Return ONLY valid JSON matching this schema:",
+    "{",
+    '  "verdict": "Hold" | "Tighten Stop" | "Trim Partial" | "Exit",',
+    '  "suggestedTrailingStop": number | null,',
+    '  "trailingStopBasis": string,',
+    '  "nextScaleOutPrice": number | null,',
+    '  "nextScaleOutR": number | null,',
+    '  "scaleOutPlan": string,',
+    '  "entryReview": string,',
+    '  "rationale": string,',
+    '  "riskFlags": string[]',
+    "}",
+  ].join("\n");
+
+  return {
+    system,
+    user: buildTradeTelemetryContext(trade, metrics, settings, newsItems),
+  };
+}
+
+export async function generateTradeExitReview(
+  trade: TradeRow,
+  metrics: ComputedTradeMetrics,
+  settings: Pick<SettingsRow, "accountEquity" | "firstTrimR" | "defaultRiskPct">,
+  newsItems: NewsItem[],
+  timeoutPerModelMs = 12000
+): Promise<{ output: AiReviewOutput; modelUsed: string }> {
+  const { system, user } = buildExitReviewPrompt(trade, metrics, settings, newsItems);
+
+  const { result, modelUsed } = await callChatCompletionWithRotation({
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
+    temperature: 0.2,
+    timeoutPerModelMs,
+    parseContent: (raw, model) => {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(stripJsonFences(raw));
+      } catch {
+        throw new AiAgentError(
+          "AI_INVALID_RESPONSE",
+          `${model} response was not valid JSON.`
+        );
+      }
+      const validated = aiReviewOutputSchema.safeParse(parsedJson);
+      if (!validated.success) {
+        throw new AiAgentError(
+          "AI_INVALID_RESPONSE",
+          `${model} JSON did not match expected exit review schema.`
+        );
+      }
+      return validated.data;
+    },
+  });
+
+  return { output: result, modelUsed };
+}
+
+export async function chatTradeExitCoach(
+  trade: TradeRow,
+  metrics: ComputedTradeMetrics,
+  settings: Pick<SettingsRow, "accountEquity" | "firstTrimR" | "defaultRiskPct">,
+  newsItems: NewsItem[],
+  history: Pick<AiChatMessageRow, "role" | "content">[],
+  userMessage: string,
+  timeoutPerModelMs = 12000
+): Promise<{ reply: string; modelUsed: string }> {
+  const telemetryContext = buildTradeTelemetryContext(
+    trade,
+    metrics,
+    settings,
+    newsItems
+  );
+
+  const system = [
+    "You are a fast, disciplined US equities swing-trading exit coach.",
+    "Reply in short, scannable bullet points with concrete USD price levels (Hold / Tighten Stop / Trim Partial / Exit).",
+    "Match the user's language: if the user writes in Chinese/Cantonese, reply in natural Cantonese keeping technical trading terms (Stop-Loss, R-multiple, ADR %, Trim, Hold, Breakout) in English; if English, reply in concise English.",
+    "Trust the deterministic telemetry below — never invent or recalculate P&L/R-multiples. Do not print raw URLs from background news.",
+    "",
+    "CURRENT POSITION TELEMETRY:",
+    telemetryContext,
+  ].join("\n");
+
+  const recentHistory: ChatMessagePayload[] = history.slice(-8).map((m) => ({
+    role: m.role === "assistant" ? "assistant" : "user",
+    content: m.content,
+  }));
+
+  const { result, modelUsed } = await callChatCompletionWithRotation({
+    messages: [
+      { role: "system", content: system },
+      ...recentHistory,
+      { role: "user", content: userMessage },
+    ],
+    temperature: 0.25,
+    maxTokens: 500,
+    timeoutPerModelMs,
+    parseContent: (raw) => raw.trim(),
+  });
+
+  return { reply: result, modelUsed };
 }

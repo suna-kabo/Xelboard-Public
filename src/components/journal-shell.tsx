@@ -96,7 +96,7 @@ export function JournalShell() {
       const json = (await res.json()) as { ok: boolean; trade: EnrichedTradeDto };
       await loadWorkspace();
       if (json.ok) {
-        toast.success(`${json.trade.ticker} quote & indicators updated`);
+        toast.success(`${json.trade.ticker} quote & ADR updated`);
       } else {
         toast.warning("Market quote unavailable — showing —");
       }
@@ -142,6 +142,9 @@ export function JournalShell() {
     updatedAt: new Date(),
   };
 
+  const containerWidth =
+    activeTab === "journal" ? "max-w-[1680px]" : "max-w-7xl";
+
   return (
     <div className="min-h-screen flex flex-col">
       <TopNav
@@ -153,7 +156,7 @@ export function JournalShell() {
         openCount={summary.openCount}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+      <main className={`flex-1 ${containerWidth} w-full mx-auto px-4 sm:px-6 py-6 transition-[max-width] duration-200`}>
         {loading ? (
           <div className="py-24 flex items-center justify-center">
             <Loader2 className="w-5 h-5 animate-spin text-[var(--ink-secondary)]" />
@@ -171,6 +174,7 @@ export function JournalShell() {
                 <PositionsView
                   trades={trades}
                   summary={summary}
+                  settings={settings}
                   onSelectTrade={(tr) => setSelectedTradeId(tr.id)}
                   onGoConnections={() => setActiveTab("connections")}
                   onRefreshTrade={handleRefreshTrade}
