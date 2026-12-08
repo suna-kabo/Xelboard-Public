@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
-    "sync:brokers": "tsx scripts/sync-brokers.ts"
+    "sync:brokers": "tsx scripts/sync-brokers.ts",
+    "sync:futu": "python scripts/sync-futu.py"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.17",

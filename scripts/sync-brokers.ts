@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
+import { spawnSync } from "node:child_process";
 
 interface NormalizedFill {
   externalFillId: string;
@@ -162,9 +163,12 @@ async function main() {
     if (!reachable) {
       console.warn(`[Futu] OpenD not reachable at ${host}:${port}. Start Futu OpenD and log in first.`);
     } else {
-      console.log(
-        `[Futu] OpenD TCP socket detected at ${host}:${port}. Ensure your local Futu OpenD Python/protobuf bridge exports fills to POST /api/sync.`
-      );
+      const res = spawnSync("python", ["scripts/sync-futu.py"], {
+        stdio: "inherit",
+      });
+      if (res.status !== 0) {
+        console.warn(`[Futu] Python sync exited with code ${res.status ?? "unknown"}.`);
+      }
     }
   }
 }
