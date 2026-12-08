@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import type { EnrichedTradeDto } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
-import { AiExitChat } from "./ai-exit-chat";
 import {
   formatDateShort,
   formatPct,
@@ -25,7 +24,7 @@ const DISCIPLINE_TAGS = [
   "Sized Right",
 ];
 
-type ModalTab = "overview" | "chat" | "fills";
+type ModalTab = "overview" | "fills";
 
 interface TickerDetailDrawerProps {
   trade: EnrichedTradeDto | null;
@@ -240,7 +239,6 @@ export function TickerDetailDrawer({
                 {(
                   [
                     { id: "overview", label: t.detail.tabOverview },
-                    { id: "chat", label: t.detail.tabAiChat },
                     {
                       id: "fills",
                       label: `${t.detail.tabFills} (${trade.fills.length})`,
@@ -516,8 +514,6 @@ export function TickerDetailDrawer({
                   </form>
                 </div>
               )}
-
-              {modalTab === "chat" && <AiExitChat tradeId={trade.id} />}
 
               {modalTab === "fills" && (
                 <section className="space-y-4">

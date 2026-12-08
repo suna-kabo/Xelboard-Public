@@ -13,7 +13,7 @@ interface CommandPaletteProps {
   trades: EnrichedTradeDto[];
   onSelectTrade: (trade: EnrichedTradeDto) => void;
   onSelectTab: (tab: ActiveTab) => void;
-  onRunDemoSync: () => void;
+  onRefreshAll: () => void;
 }
 
 interface PaletteItem {
@@ -29,7 +29,7 @@ export function CommandPalette({
   trades,
   onSelectTrade,
   onSelectTab,
-  onRunDemoSync,
+  onRefreshAll,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -91,27 +91,18 @@ export function CommandPalette({
         },
       },
       {
-        id: "nav-connections",
-        label: "Go to Connections & Settings",
-        hint: "Tab",
-        action: () => {
-          onSelectTab("connections");
-          onClose();
-        },
-      },
-      {
-        id: "act-demo-sync",
-        label: "Run Demo Broker Sync",
+        id: "act-refresh-all",
+        label: "Refresh All Quotes & Sync",
         hint: "Action",
         action: () => {
-          onRunDemoSync();
+          onRefreshAll();
           onClose();
         },
       },
     ].filter((item) => !q || item.label.toLowerCase().includes(q));
 
     return [...tradeItems, ...navItems];
-  }, [query, trades, onSelectTrade, onSelectTab, onRunDemoSync, onClose]);
+  }, [query, trades, onSelectTrade, onSelectTab, onRefreshAll, onClose]);
 
   useEffect(() => {
     if (!open) return;

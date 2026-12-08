@@ -8,9 +8,10 @@
  *   npm run sync:brokers -- --broker=all
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 interface NormalizedFill {
   externalFillId: string;
@@ -114,6 +115,81 @@ async function checkFutuOpenDPort(host: string, port: number): Promise<boolean> 
   });
 }
 
+function findFutuOpenDExe(): string | null {
+  const configured = process.env.FUTU_OPEND_EXE?.trim();
+  if (configured && fs.existsSync(configured)) {
+    return configured;
+  }
+  if (process.platform !== "win32") return null;
+
+  const roots = [
+    path.join(os.homedir(), "Downloads"),
+    path.join(os.homedir(), "Desktop"),
+    "C:\\Futu",
+  ];
+  let fallbackCli: string | null = null;
+
+  const scan = (dir: string, depth: number): string | null => {
+    if (depth > 4 || !fs.existsSync(dir)) return null;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isFile()) {
+        if (/^Futu_OpenD-GUI.*\.exe$/i.test(entry.name)) return fullPath;
+        if (!fallbackCli && /^FutuOpenD\.exe$/i.test(entry.name)) {
+          fallbackCli = fullPath;
+        }
+      } else if (entry.isDirectory()) {
+        const hit = scan(fullPath, depth + 1);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+
+  for (const root of roots) {
+    const hit = scan(root, 0);
+    if (hit) return hit;
+  }
+  return fallbackCli;
+}
+
+async function ensureFutuOpenDRunning(host: string, port: number): Promise<boolean> {
+  if (await checkFutuOpenDPort(host, port)) return true;
+
+  const exe = findFutuOpenDExe();
+  if (!exe) {
+    console.warn(
+      `[Futu] OpenD not reachable at ${host}:${port}. Start Futu OpenD and log in first (or set FUTU_OPEND_EXE in .env.local).`
+    );
+    return false;
+  }
+
+  console.log(`[Futu] Launching Futu OpenD: ${exe}`);
+  const child = spawn(exe, [], {
+    detached: true,
+    stdio: "ignore",
+  });
+  child.unref();
+
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    if (await checkFutuOpenDPort(host, port)) {
+      return true;
+    }
+  }
+
+  console.warn(
+    `[Futu] Futu OpenD launched, waiting for login at ${host}:${port}. Complete login in the OpenD window, then retry.`
+  );
+  return false;
+}
+
 async function pushFillsToJournal(
   appUrl: string,
   syncToken: string,
@@ -159,10 +235,8 @@ async function main() {
   if (target === "futu" || target === "all") {
     const host = process.env.FUTU_OPEND_HOST ?? "127.0.0.1";
     const port = Number(process.env.FUTU_OPEND_PORT ?? "11111");
-    const reachable = await checkFutuOpenDPort(host, port);
-    if (!reachable) {
-      console.warn(`[Futu] OpenD not reachable at ${host}:${port}. Start Futu OpenD and log in first.`);
-    } else {
+    const reachable = await ensureFutuOpenDRunning(host, port);
+    if (reachable) {
       const res = spawnSync("python", ["scripts/sync-futu.py"], {
         stdio: "inherit",
       });

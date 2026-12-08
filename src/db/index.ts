@@ -110,30 +110,6 @@ const SCHEMA_STATEMENTS = [
     message TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
-  `CREATE TABLE IF NOT EXISTS ai_reviews (
-    id TEXT PRIMARY KEY,
-    trade_id TEXT NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
-    verdict TEXT NOT NULL,
-    suggested_trailing_stop DOUBLE PRECISION,
-    trailing_stop_basis TEXT NOT NULL DEFAULT '',
-    next_scale_out_price DOUBLE PRECISION,
-    next_scale_out_r DOUBLE PRECISION,
-    scale_out_plan TEXT NOT NULL DEFAULT '',
-    entry_review TEXT NOT NULL DEFAULT '',
-    rationale TEXT NOT NULL DEFAULT '',
-    risk_flags JSONB NOT NULL DEFAULT '[]'::jsonb,
-    news_items JSONB NOT NULL DEFAULT '[]'::jsonb,
-    model_used TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
-  `CREATE TABLE IF NOT EXISTS ai_chat_messages (
-    id TEXT PRIMARY KEY,
-    trade_id TEXT NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
-    role TEXT NOT NULL,
-    content TEXT NOT NULL,
-    model_used TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`,
   `INSERT INTO settings (id, account_equity, default_risk_pct, trail_ema, first_trim_r)
    VALUES (1, 100000, 1.0, '10', 3.0)
    ON CONFLICT (id) DO NOTHING`,

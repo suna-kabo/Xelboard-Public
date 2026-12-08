@@ -2,7 +2,7 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import type { EnrichedTradeDto, PortfolioSummary, SettingsRow } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
@@ -27,7 +27,7 @@ interface PositionsViewProps {
   summary: PortfolioSummary;
   settings: SettingsRow;
   onSelectTrade: (trade: EnrichedTradeDto) => void;
-  onGoConnections: () => void;
+  onOpenNewTrade: () => void;
   onRefreshTrade: (tradeId: string) => Promise<void>;
   refreshingId: string | null;
 }
@@ -37,7 +37,7 @@ export function PositionsView({
   summary,
   settings,
   onSelectTrade,
-  onGoConnections,
+  onOpenNewTrade,
   onRefreshTrade,
   refreshingId,
 }: PositionsViewProps) {
@@ -174,11 +174,11 @@ export function PositionsView({
           <p className="text-sm text-[var(--ink-secondary)]">{t.journal.empty}</p>
           <button
             type="button"
-            onClick={onGoConnections}
+            onClick={onOpenNewTrade}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition"
           >
-            <span>{t.tabs.connections}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" />
+            <span>{t.actions.logTrade}</span>
           </button>
         </div>
       ) : (
@@ -253,8 +253,17 @@ export function PositionsView({
                           </button>
                         </div>
                         <div className="mt-1 text-[var(--ink-secondary)]">
-                          Stop {formatPrice(trade.stopLossPrice)} · Dist{" "}
-                          {formatPct(trade.metrics.stopDistancePct, 1)} · Stop ADR{" "}
+                          Stop {formatPrice(trade.stopLossPrice)}
+                          {trade.initialStopLossPrice != null &&
+                            trade.stopLossPrice != null &&
+                            Math.abs(trade.initialStopLossPrice - trade.stopLossPrice) >
+                              0.001 && (
+                              <span>
+                                {" "}· {t.columns.origStop}{" "}
+                                {formatPrice(trade.initialStopLossPrice)}
+                              </span>
+                            )}{" "}
+                          · Dist {formatPct(trade.metrics.stopDistancePct, 1)} · Stop ADR{" "}
                           {formatPct(trade.metrics.stopLossAdrPct, 0)}
                         </div>
                       </td>
@@ -286,12 +295,6 @@ export function PositionsView({
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex flex-col items-end gap-1">
                           <ExitStatusBadge status={trade.metrics.exitStatus} />
-                          {trade.latestAiReview && (
-                            <span className="text-[11px] font-mono-num text-[var(--signal-warn)]">
-                              AI: {trade.latestAiReview.verdict} ·{" "}
-                              {formatPrice(trade.latestAiReview.suggestedTrailingStop)}
-                            </span>
-                          )}
                         </div>
                       </td>
                     </motion.tr>

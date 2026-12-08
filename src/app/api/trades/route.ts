@@ -19,13 +19,12 @@ const createManualTradeSchema = z.object({
 });
 
 export async function GET() {
-  const { tradeRows, fillsByTrade, latestReviewByTrade, currentSettings } =
+  const { tradeRows, fillsByTrade, currentSettings } =
     await listTradesWithFills();
 
   const enriched = tradeRows.map((row) => ({
     ...row,
     fills: fillsByTrade.get(row.id) ?? [],
-    latestAiReview: latestReviewByTrade.get(row.id) ?? null,
     metrics: computeTradeMetrics(row, currentSettings),
   }));
 

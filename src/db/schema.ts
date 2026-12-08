@@ -77,46 +77,7 @@ export const syncLogs = pgTable("sync_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export interface NewsItem {
-  title: string;
-  publisher: string;
-  link: string;
-  publishedAt: string | null;
-}
-
-export const aiReviews = pgTable("ai_reviews", {
-  id: text("id").primaryKey(),
-  tradeId: text("trade_id")
-    .notNull()
-    .references(() => trades.id, { onDelete: "cascade" }),
-  verdict: text("verdict").notNull(),
-  suggestedTrailingStop: doublePrecision("suggested_trailing_stop"),
-  trailingStopBasis: text("trailing_stop_basis").notNull().default(""),
-  nextScaleOutPrice: doublePrecision("next_scale_out_price"),
-  nextScaleOutR: doublePrecision("next_scale_out_r"),
-  scaleOutPlan: text("scale_out_plan").notNull().default(""),
-  entryReview: text("entry_review").notNull().default(""),
-  rationale: text("rationale").notNull().default(""),
-  riskFlags: jsonb("risk_flags").$type<string[]>().notNull().default([]),
-  newsItems: jsonb("news_items").$type<NewsItem[]>().notNull().default([]),
-  modelUsed: text("model_used").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const aiChatMessages = pgTable("ai_chat_messages", {
-  id: text("id").primaryKey(),
-  tradeId: text("trade_id")
-    .notNull()
-    .references(() => trades.id, { onDelete: "cascade" }),
-  role: text("role").notNull(),
-  content: text("content").notNull(),
-  modelUsed: text("model_used"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
 export type SettingsRow = typeof settings.$inferSelect;
 export type TradeRow = typeof trades.$inferSelect;
 export type FillRow = typeof fills.$inferSelect;
 export type SyncLogRow = typeof syncLogs.$inferSelect;
-export type AiReviewRow = typeof aiReviews.$inferSelect;
-export type AiChatMessageRow = typeof aiChatMessages.$inferSelect;

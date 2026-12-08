@@ -1,6 +1,4 @@
 import type {
-  AiChatMessageRow,
-  AiReviewRow,
   FillRow,
   SettingsRow,
   SyncLogRow,
@@ -10,7 +8,6 @@ import type { ComputedTradeMetrics, PortfolioSummary } from "@/lib/trade-math";
 
 export interface EnrichedTradeDto extends TradeRow {
   fills: FillRow[];
-  latestAiReview?: AiReviewRow | null;
   metrics: ComputedTradeMetrics;
 }
 
@@ -20,10 +17,4 @@ export interface TradesApiResponse {
   settings: SettingsRow;
 }
 
-export type {
-  AiChatMessageRow,
-  AiReviewRow,
-  PortfolioSummary,
-  SettingsRow,
-  SyncLogRow,
-};
+export type { PortfolioSummary, SettingsRow, SyncLogRow };

@@ -183,6 +183,15 @@ export function JournalView({
                       <div>{formatPrice(tr.stopLossPrice)}</div>
                       <div className="text-[11px] text-[var(--ink-secondary)]">
                         {formatPct(tr.metrics.stopDistancePct, 1)}
+                        {tr.initialStopLossPrice != null &&
+                          tr.stopLossPrice != null &&
+                          Math.abs(tr.initialStopLossPrice - tr.stopLossPrice) >
+                            0.001 && (
+                            <span>
+                              {" "}· {t.columns.origStop}{" "}
+                              {formatPrice(tr.initialStopLossPrice)}
+                            </span>
+                          )}
                       </div>
                     </td>
                     <td className="py-3 px-3 font-mono-num text-xs whitespace-nowrap">

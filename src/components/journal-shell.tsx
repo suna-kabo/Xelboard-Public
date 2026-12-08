@@ -9,7 +9,6 @@ import type {
   EnrichedTradeDto,
   PortfolioSummary,
   SettingsRow,
-  SyncLogRow,
   TradesApiResponse,
 } from "@/types/journal";
 import { TopNav, type ActiveTab } from "./top-nav";
@@ -17,7 +16,6 @@ import { CommandPalette } from "./command-palette";
 import { PositionsView } from "./positions-view";
 import { JournalView } from "./journal-view";
 import { AnalyticsView } from "./analytics-view";
-import { ConnectionsView } from "./connections-view";
 import { TickerDetailDrawer } from "./ticker-detail-drawer";
 import { ManualTradeModal } from "./manual-trade-modal";
 
@@ -25,20 +23,16 @@ export function JournalShell() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<ActiveTab>("positions");
   const [data, setData] = useState<TradesApiResponse | null>(null);
-  const [logs, setLogs] = useState<SyncLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newTradeOpen, setNewTradeOpen] = useState(false);
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
-  const [syncingDemo, setSyncingDemo] = useState(false);
+  const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const [tradesRes, logsRes] = await Promise.all([
-        fetch("/api/trades", { cache: "no-store" }),
-        fetch("/api/sync/logs", { cache: "no-store" }),
-      ]);
+      const tradesRes = await fetch("/api/trades", { cache: "no-store" });
       if (tradesRes.status === 401) {
         router.replace("/login");
         return;
@@ -46,10 +40,6 @@ export function JournalShell() {
       if (!tradesRes.ok) throw new Error("Failed to load trades");
       const tradesJson = (await tradesRes.json()) as TradesApiResponse;
       setData(tradesJson);
-      if (logsRes.ok) {
-        const logsJson = (await logsRes.json()) as { logs: SyncLogRow[] };
-        setLogs(logsJson.logs);
-      }
     } catch {
       toast.error("Failed to load journal data.");
     } finally {
@@ -72,18 +62,25 @@ export function JournalShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handleRunDemoSync = async () => {
-    setSyncingDemo(true);
+  const handleRefreshAll = async () => {
+    setRefreshingAll(true);
     try {
-      const res = await fetch("/api/sync/demo", { method: "POST" });
-      const json = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok) throw new Error("Demo sync failed");
+      const res = await fetch("/api/trades/refresh-all", { method: "POST" });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
       await loadWorkspace();
-      toast.success(json.message ?? "Demo sync completed");
+      if (res.ok && json.ok) {
+        toast.success(json.message ?? "Quotes & positions refreshed");
+      } else {
+        toast.error(json.error ?? "Refresh failed.");
+      }
     } catch {
-      toast.error("Demo sync failed.");
+      toast.error("Refresh failed.");
     } finally {
-      setSyncingDemo(false);
+      setRefreshingAll(false);
     }
   };
 
@@ -152,6 +149,8 @@ export function JournalShell() {
         onSelectTab={setActiveTab}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenNewTrade={() => setNewTradeOpen(true)}
+        onRefreshAll={handleRefreshAll}
+        refreshingAll={refreshingAll}
         onSignOut={handleSignOut}
         openCount={summary.openCount}
       />
@@ -176,7 +175,7 @@ export function JournalShell() {
                   summary={summary}
                   settings={settings}
                   onSelectTrade={(tr) => setSelectedTradeId(tr.id)}
-                  onGoConnections={() => setActiveTab("connections")}
+                  onOpenNewTrade={() => setNewTradeOpen(true)}
                   onRefreshTrade={handleRefreshTrade}
                   refreshingId={refreshingId}
                 />
@@ -191,15 +190,6 @@ export function JournalShell() {
               {activeTab === "analytics" && (
                 <AnalyticsView trades={trades} summary={summary} />
               )}
-              {activeTab === "connections" && (
-                <ConnectionsView
-                  settings={settings}
-                  logs={logs}
-                  onSettingsUpdated={() => loadWorkspace()}
-                  onRunDemoSync={handleRunDemoSync}
-                  syncingDemo={syncingDemo}
-                />
-              )}
             </motion.div>
           </AnimatePresence>
         )}
@@ -211,7 +201,7 @@ export function JournalShell() {
         trades={trades}
         onSelectTrade={(tr) => setSelectedTradeId(tr.id)}
         onSelectTab={setActiveTab}
-        onRunDemoSync={handleRunDemoSync}
+        onRefreshAll={handleRefreshAll}
       />
 
       <ManualTradeModal

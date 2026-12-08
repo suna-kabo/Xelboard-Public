@@ -1,12 +1,10 @@
 import { and, asc, desc, eq, inArray, like, lt } from "drizzle-orm";
 import { ensureSchema, getDb } from "@/db";
 import {
-  aiReviews,
   fills,
   settings,
   syncLogs,
   trades,
-  type AiReviewRow,
   type SettingsRow,
   type TradeRow,
 } from "@/db/schema";
@@ -349,10 +347,9 @@ export async function ingestBrokerFills(
 export async function listTradesWithFills() {
   await ensureSchema();
   const db = getDb();
-  const [tradeRows, fillRows, reviewRows, currentSettings] = await Promise.all([
+  const [tradeRows, fillRows, currentSettings] = await Promise.all([
     db.select().from(trades).orderBy(desc(trades.entryDate)),
     db.select().from(fills).orderBy(asc(fills.executedAt)),
-    db.select().from(aiReviews).orderBy(desc(aiReviews.createdAt)),
     getOrCreateSettings(),
   ]);
 
@@ -363,12 +360,5 @@ export async function listTradesWithFills() {
     fillsByTrade.set(f.tradeId, arr);
   }
 
-  const latestReviewByTrade = new Map<string, AiReviewRow>();
-  for (const r of reviewRows) {
-    if (!latestReviewByTrade.has(r.tradeId)) {
-      latestReviewByTrade.set(r.tradeId, r);
-    }
-  }
-
-  return { tradeRows, fillsByTrade, latestReviewByTrade, currentSettings };
+  return { tradeRows, fillsByTrade, currentSettings };
 }

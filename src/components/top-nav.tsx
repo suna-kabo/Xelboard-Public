@@ -2,16 +2,18 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { Command, LogOut, Moon, Plus, Sun } from "lucide-react";
+import { Command, LogOut, Moon, Plus, RefreshCw, Sun } from "lucide-react";
 import { useAppPrefs } from "./providers";
 
-export type ActiveTab = "positions" | "journal" | "analytics" | "connections";
+export type ActiveTab = "positions" | "journal" | "analytics";
 
 interface TopNavProps {
   activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   onOpenPalette: () => void;
   onOpenNewTrade: () => void;
+  onRefreshAll: () => void;
+  refreshingAll: boolean;
   onSignOut: () => void;
   openCount: number;
 }
@@ -21,6 +23,8 @@ export function TopNav({
   onSelectTab,
   onOpenPalette,
   onOpenNewTrade,
+  onRefreshAll,
+  refreshingAll,
   onSignOut,
   openCount,
 }: TopNavProps) {
@@ -31,7 +35,6 @@ export function TopNav({
     { id: "positions", label: t.tabs.positions, count: openCount },
     { id: "journal", label: t.tabs.journal },
     { id: "analytics", label: t.tabs.analytics },
-    { id: "connections", label: t.tabs.connections },
   ];
 
   return (
@@ -119,6 +122,21 @@ export function TopNav({
           >
             <Command className="w-3.5 h-3.5" />
             <span>K</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onRefreshAll}
+            disabled={refreshingAll}
+            title={t.actions.refreshTelemetry}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md surface-panel text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${refreshingAll ? "animate-spin" : ""}`}
+            />
+            <span className="hidden sm:inline">
+              {refreshingAll ? t.actions.refreshing : t.actions.refreshAll}
+            </span>
           </button>
 
           <button
