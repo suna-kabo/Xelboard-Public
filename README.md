@@ -23,6 +23,9 @@ A cloud-ready US equities & ETF swing-trading journal with deterministic R-multi
 ## Local Development
 
 ```bash
+git clone https://github.com/suna-kabo/Xelboard.git
+cd Xelboard
+cp .env.example .env.local
 npm install
 npm run dev
 ```
@@ -49,11 +52,16 @@ When `OWNER_PASSWORD` is unset in local development, the default password is `jo
 
 ## Local Broker Sync CLI
 
-Copy `.env.example` to `.env.local` on your PC, set `JOURNAL_APP_URL` (your Vercel URL or `http://localhost:3000`) and `SYNC_TOKEN`, then run with your local broker gateway logged in:
+Copy `.env.example` to `.env.local` on your PC, set `JOURNAL_APP_URL` (your Vercel URL or `http://localhost:3000`) and `SYNC_TOKEN`. With IBKR Client Portal Gateway and/or Futu OpenD running locally (`pip install futu-api` for Futu):
 
-```bash
-npm run sync:brokers -- --broker=all
-```
+- **Windows (1-click):** Double-click `Sync-Xelboard.bat` (or create a desktop shortcut to it)
+- **macOS / Linux:** Run `./sync-xelboard.sh`
+- **CLI:**
+  ```bash
+  npm run sync:brokers -- --broker=all
+  # or Futu only:
+  npm run sync:futu
+  ```
 
 ---
 
