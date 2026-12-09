@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { EnrichedTradeDto } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
+import { StrategySelector } from "./strategy-selector";
 import {
   formatDateShort,
   formatPct,
@@ -182,6 +183,9 @@ export function TickerDetailDrawer({
             {/* Header */}
             <div className="bg-[var(--bg-surface)] border-b hairline-border px-6 py-4 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 flex-wrap">
+                <span className="text-sm font-semibold font-mono-num px-2.5 py-1 rounded-lg bg-[var(--bg-elevated)] text-[var(--ink-secondary)]">
+                  #{trade.tradeNumber}
+                </span>
                 <h2 className="text-2xl font-bold font-mono-num">
                   {trade.ticker}
                 </h2>
@@ -354,7 +358,7 @@ export function TickerDetailDrawer({
                       {t.detail.editableRisk}
                     </h3>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm text-[var(--ink-secondary)] mb-1.5">
                           {t.detail.stopLoss}
@@ -381,17 +385,16 @@ export function TickerDetailDrawer({
                           className="w-full px-3.5 py-2.5 text-base font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
                         />
                       </div>
-                      <div>
-                        <label className="block text-sm text-[var(--ink-secondary)] mb-1.5">
-                          {t.detail.strategy}
-                        </label>
-                        <input
-                          type="text"
-                          value={entryStrategy}
-                          onChange={(e) => setEntryStrategy(e.target.value)}
-                          className="w-full px-3.5 py-2.5 text-base rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
-                        />
-                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-[var(--ink-secondary)] mb-1.5">
+                        {t.detail.strategy}
+                      </label>
+                      <StrategySelector
+                        value={entryStrategy}
+                        onChange={setEntryStrategy}
+                      />
                     </div>
 
                     <div>

@@ -8,6 +8,8 @@ import { formatMoney, type DisplayCurrency } from "@/lib/format";
 
 type ThemeMode = "light" | "dark";
 
+export const DEFAULT_STRATEGIES = ["Pullback", "Breakout", "EP"] as const;
+
 interface AppPrefsContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
@@ -16,6 +18,9 @@ interface AppPrefsContextValue {
   currency: DisplayCurrency;
   toggleCurrency: () => void;
   money: (value: number | null | undefined, signed?: boolean) => string;
+  customStrategies: string[];
+  addCustomStrategy: (name: string) => void;
+  removeCustomStrategy: (name: string) => void;
   t: (typeof MESSAGES)[Locale];
 }
 
@@ -25,6 +30,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [locale, setLocale] = useState<Locale>("en");
   const [currency, setCurrency] = useState<DisplayCurrency>("USD");
+  const [customStrategies, setCustomStrategies] = useState<string[]>([]);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("journal-theme");
@@ -41,6 +47,20 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const savedCurrency = window.localStorage.getItem("journal-currency");
     if (savedCurrency === "USD" || savedCurrency === "HKD") {
       setCurrency(savedCurrency);
+    }
+
+    const savedStrats = window.localStorage.getItem("xelboard-strategies");
+    if (savedStrats) {
+      try {
+        const parsed = JSON.parse(savedStrats) as unknown;
+        if (Array.isArray(parsed)) {
+          setCustomStrategies(
+            parsed.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+          );
+        }
+      } catch {
+        // Ignore malformed localStorage value
+      }
     }
   }, []);
 
@@ -69,6 +89,28 @@ export function Providers({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const addCustomStrategy = useCallback((name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setCustomStrategies((prev) => {
+      const exists =
+        DEFAULT_STRATEGIES.some((d) => d.toLowerCase() === clean.toLowerCase()) ||
+        prev.some((s) => s.toLowerCase() === clean.toLowerCase());
+      if (exists) return prev;
+      const next = [...prev, clean];
+      window.localStorage.setItem("xelboard-strategies", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const removeCustomStrategy = useCallback((name: string) => {
+    setCustomStrategies((prev) => {
+      const next = prev.filter((s) => s !== name);
+      window.localStorage.setItem("xelboard-strategies", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   const money = useCallback(
     (value: number | null | undefined, signed = false) =>
       formatMoney(value, signed, currency),
@@ -85,6 +127,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
         currency,
         toggleCurrency,
         money,
+        customStrategies,
+        addCustomStrategy,
+        removeCustomStrategy,
         t: MESSAGES[locale],
       }}
     >

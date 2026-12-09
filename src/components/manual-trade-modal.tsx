@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { EnrichedTradeDto } from "@/types/journal";
+import { StrategySelector } from "./strategy-selector";
 
 interface ManualTradeModalProps {
   open: boolean;
@@ -22,7 +23,7 @@ export function ManualTradeModal({
   const [entryPrice, setEntryPrice] = useState("");
   const [shares, setShares] = useState("");
   const [stopLossPrice, setStopLossPrice] = useState("");
-  const [entryStrategy, setEntryStrategy] = useState("ORH Breakout");
+  const [entryStrategy, setEntryStrategy] = useState("Breakout");
   const [entryThesis, setEntryThesis] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -182,14 +183,13 @@ export function ManualTradeModal({
               </div>
 
               <div>
-                <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
                   Entry Strategy
                 </label>
-                <input
-                  type="text"
+                <StrategySelector
                   value={entryStrategy}
-                  onChange={(e) => setEntryStrategy(e.target.value)}
-                  className="w-full px-3 py-1.5 text-sm rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                  onChange={setEntryStrategy}
+                  compact
                 />
               </div>
 

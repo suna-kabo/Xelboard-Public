@@ -39,11 +39,11 @@ export function TopNav({
 
   return (
     <header className="sticky top-0 z-30 border-b hairline-border bg-[var(--bg-canvas)]/80 backdrop-blur-md">
-      <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => onSelectTab("positions")}
-          className="flex items-center gap-2.5 shrink-0 rounded-full px-2 py-1 hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition"
+          className="flex items-center gap-2.5 shrink-0 rounded-full px-2 py-1 hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition md:justify-self-start"
           title={t.actions.goPositions}
         >
           <svg
@@ -77,7 +77,7 @@ export function TopNav({
 
         <nav
           aria-label="Primary"
-          className="flex items-center p-1 rounded-full surface-elevated overflow-x-auto no-scrollbar max-w-full"
+          className="flex items-center p-1 rounded-full surface-elevated overflow-x-auto no-scrollbar max-w-full md:justify-self-center"
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -113,7 +113,7 @@ export function TopNav({
           })}
         </nav>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 md:justify-self-end">
           <button
             type="button"
             onClick={onOpenPalette}

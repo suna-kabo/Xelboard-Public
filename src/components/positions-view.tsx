@@ -97,17 +97,18 @@ export function PositionsView({
     <div className="space-y-5">
       {/* Portfolio Main Summary Strip */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div className="surface-panel rounded-2xl p-4">
-          <div className="text-xs text-[var(--ink-secondary)]">
+        <div className="surface-panel rounded-2xl p-4 flex flex-col">
+          <div className="h-6 flex items-center text-xs text-[var(--ink-secondary)]">
             {t.summary.accountValue}
           </div>
           <div className="mt-1.5 text-xl font-semibold font-mono-num">
             {money(settings.accountEquity)}
           </div>
+          <div className="mt-1.5 min-h-[16px]" aria-hidden="true" />
         </div>
 
-        <div className="surface-panel rounded-2xl p-4">
-          <div className="text-xs text-[var(--ink-secondary)]">
+        <div className="surface-panel rounded-2xl p-4 flex flex-col">
+          <div className="h-6 flex items-center text-xs text-[var(--ink-secondary)]">
             {t.summary.openUnrealizedPnl}
           </div>
           <div
@@ -117,7 +118,7 @@ export function PositionsView({
           >
             {money(summary.totalUnrealizedPnl, true)}
           </div>
-          <div className="mt-1 text-[11px] font-mono-num text-[var(--ink-secondary)]">
+          <div className="mt-1.5 min-h-[16px] text-[11px] font-mono-num text-[var(--ink-secondary)]">
             {openTrades.length} {t.summary.openPositionsUnit}
             {openPnlPctOfEquity != null
               ? ` · ${formatPct(openPnlPctOfEquity, 2, true)}`
@@ -125,8 +126,8 @@ export function PositionsView({
           </div>
         </div>
 
-        <div className="surface-panel rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-2">
+        <div className="surface-panel rounded-2xl p-4 flex flex-col">
+          <div className="h-6 flex items-center justify-between gap-2">
             <span className="text-xs text-[var(--ink-secondary)] truncate">
               {t.summary.closedRealizedPnl}
             </span>
@@ -160,22 +161,23 @@ export function PositionsView({
           >
             {money(realizedValue, true)}
           </div>
-          <div className="mt-1 text-[11px] font-mono-num text-[var(--ink-secondary)]">
+          <div className="mt-1.5 min-h-[16px] text-[11px] font-mono-num text-[var(--ink-secondary)]">
             {realizedCount} {t.summary.closedTradesUnit}
           </div>
         </div>
 
-        <div className="surface-panel rounded-2xl p-4">
-          <div className="text-xs text-[var(--ink-secondary)]">
+        <div className="surface-panel rounded-2xl p-4 flex flex-col">
+          <div className="h-6 flex items-center text-xs text-[var(--ink-secondary)]">
             {t.summary.totalOpenHeat}
           </div>
           <div className="mt-1.5 text-xl font-semibold font-mono-num">
             {formatPct(summary.totalOpenHeatPct, 2)}
           </div>
+          <div className="mt-1.5 min-h-[16px]" aria-hidden="true" />
         </div>
 
-        <div className="surface-panel rounded-2xl p-4 col-span-2 md:col-span-1">
-          <div className="text-xs text-[var(--ink-secondary)]">
+        <div className="surface-panel rounded-2xl p-4 flex flex-col col-span-2 md:col-span-1">
+          <div className="h-6 flex items-center text-xs text-[var(--ink-secondary)]">
             {t.summary.investedCash}
           </div>
           <div className="mt-1.5 text-xl font-semibold font-mono-num">
@@ -183,6 +185,7 @@ export function PositionsView({
               ? `${investedPct.toFixed(1)}% / ${cashPct.toFixed(1)}%`
               : "—"}
           </div>
+          <div className="mt-1.5 min-h-[16px]" aria-hidden="true" />
         </div>
       </div>
 

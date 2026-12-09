@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
@@ -45,10 +45,13 @@ async function tryLocalBrokerSync(): Promise<{
   }
 }
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
     await ensureSchema();
-    const { brokerSynced } = await tryLocalBrokerSync();
+    const quotesOnly = request.nextUrl.searchParams.get("mode") === "quotes";
+    const { brokerSynced } = quotesOnly
+      ? { brokerSynced: false }
+      : await tryLocalBrokerSync();
 
     const db = getDb();
     const openTrades = await db

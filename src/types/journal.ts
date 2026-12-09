@@ -7,6 +7,7 @@ import type {
 import type { ComputedTradeMetrics, PortfolioSummary } from "@/lib/trade-math";
 
 export interface EnrichedTradeDto extends TradeRow {
+  tradeNumber: number;
   fills: FillRow[];
   metrics: ComputedTradeMetrics;
 }

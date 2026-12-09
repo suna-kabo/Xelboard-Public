@@ -171,6 +171,25 @@ export function JournalShell() {
 
   const summary = data?.summary ?? emptySummary;
   const trades = data?.trades ?? [];
+
+  // Lightweight 1-minute auto-refresh for open positions when browser tab is visible
+  useEffect(() => {
+    if (summary.openCount === 0) return;
+    const timer = window.setInterval(async () => {
+      if (document.visibilityState !== "visible" || refreshingAll) return;
+      try {
+        const res = await fetch("/api/trades/refresh-all?mode=quotes", {
+          method: "POST",
+        });
+        if (res.ok) {
+          await loadWorkspace();
+        }
+      } catch {
+        // Silent background refresh; ignore transient network errors
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [summary.openCount, refreshingAll, loadWorkspace]);
   const settings: SettingsRow = data?.settings ?? {
     id: 1,
     accountEquity: 100000,

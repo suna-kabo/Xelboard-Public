@@ -22,8 +22,18 @@ export async function GET() {
   const { tradeRows, fillsByTrade, currentSettings } =
     await listTradesWithFills();
 
+  const chronological = [...tradeRows].sort((a, b) => {
+    const diff = a.entryDate.getTime() - b.entryDate.getTime();
+    return diff !== 0 ? diff : a.id.localeCompare(b.id);
+  });
+  const tradeNumberById = new Map<string, number>();
+  chronological.forEach((row, idx) => {
+    tradeNumberById.set(row.id, idx + 1);
+  });
+
   const enriched = tradeRows.map((row) => ({
     ...row,
+    tradeNumber: tradeNumberById.get(row.id) ?? 1,
     fills: fillsByTrade.get(row.id) ?? [],
     metrics: computeTradeMetrics(row, currentSettings),
   }));
@@ -109,10 +119,13 @@ export async function POST(request: NextRequest) {
       })
       .returning();
 
+    const allTradesCount = (await db.select({ id: trades.id }).from(trades)).length;
+
     return NextResponse.json(
       {
         trade: {
           ...created,
+          tradeNumber: allTradesCount,
           fills: [fill],
           metrics: computeTradeMetrics(created, currentSettings),
         },

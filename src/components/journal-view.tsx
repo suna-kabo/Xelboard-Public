@@ -14,6 +14,7 @@ import {
 } from "@/lib/format";
 
 export type JournalSortKey =
+  | "number"
   | "date"
   | "ticker"
   | "size"
@@ -59,6 +60,8 @@ function getTimestamp(value: string | Date | null | undefined): number {
 
 function getSortValue(tr: EnrichedTradeDto, key: JournalSortKey): number | string {
   switch (key) {
+    case "number":
+      return tr.tradeNumber;
     case "date":
       return getTimestamp(tr.entryDate);
     case "ticker":
@@ -129,6 +132,7 @@ export function JournalView({
   }, [trades, statusFilter, directionFilter, query, sortBy, sortDir]);
 
   const sortOptions: Array<{ key: JournalSortKey; label: string }> = [
+    { key: "number", label: t.journal.sortNumber },
     { key: "date", label: t.journal.sortDate },
     { key: "ticker", label: t.journal.sortTicker },
     { key: "size", label: t.journal.sortSize },
@@ -339,7 +343,7 @@ export function JournalView({
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-2 font-mono-num">
                         <span className="text-xs font-semibold px-1.5 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[var(--ink-primary)]">
-                          #{idx + 1}
+                          #{tr.tradeNumber}
                         </span>
                         <span className="text-sm font-medium text-[var(--ink-primary)]">
                           {formatReadableDate(tr.entryDate)}
