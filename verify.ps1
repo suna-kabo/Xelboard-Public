@@ -25,6 +25,20 @@ foreach ($sk in $requiredSkills) {
 }
 Write-Host "All $($requiredSkills.Count) bundled skills verified." -ForegroundColor Green
 
+$batchFiles = Get-ChildItem -Recurse -File -Include *.bat,*.cmd | Where-Object { $_.FullName -notmatch 'node_modules|\.next|\.git|\.data' }
+foreach ($bf in $batchFiles) {
+    $raw = [System.IO.File]::ReadAllText($bf.FullName, [System.Text.Encoding]::UTF8)
+    if ($raw -match '(?<!\r)\n') {
+        Write-Error "Batch script must use CRLF line endings (found LF): $($bf.FullName)"
+        exit 1
+    }
+    if ($raw -match '[^\x00-\x7F]') {
+        Write-Error "Batch script must be pure ASCII (found non-ASCII char): $($bf.FullName)"
+        exit 1
+    }
+}
+Write-Host "Batch scripts CRLF + ASCII verified ($($batchFiles.Count) files)." -ForegroundColor Green
+
 Write-Host "`n=== 2/4 Stack Lint & Unit/Integration Tests ===" -ForegroundColor Cyan
 if (Test-Path "package.json") {
     npm run lint
