@@ -67,9 +67,13 @@ def main() -> int:
     port = int(os.environ.get("FUTU_OPEND_PORT", "11111").strip() or "11111")
     trd_env_name = os.environ.get("FUTU_TRD_ENV", "REAL").strip().upper()
     trd_env = TrdEnv.SIMULATE if trd_env_name == "SIMULATE" else TrdEnv.REAL
-    default_start = f"{datetime.now().year}-12-01"
-    start_str = os.environ.get("FUTU_START_DATE", default_start).strip() or default_start
-    start_dt = datetime.strptime(start_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    start_str = os.environ.get("FUTU_START_DATE", "").strip()
+    start_dt = (
+        datetime.strptime(start_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        if start_str
+        else None
+    )
+    query_start = start_str or "2020-01-01"
     end_str = datetime.now().strftime("%Y-%m-%d")
     app_url = (
         os.environ.get("JOURNAL_APP_URL", "http://localhost:3000").strip()
@@ -88,7 +92,7 @@ def main() -> int:
         deals_by_id: dict[str, dict] = {}
 
         ret_hist, hist_df = trd_ctx.history_deal_list_query(
-            start=start_str,
+            start=query_start,
             end=end_str,
             trd_env=trd_env,
         )
@@ -116,7 +120,7 @@ def main() -> int:
             qty = float(row.get("qty") or 0)
             price = float(row.get("price") or 0)
             exec_dt = parse_futu_datetime(row.get("create_time")) or datetime.now(timezone.utc)
-            if exec_dt < start_dt:
+            if start_dt and exec_dt < start_dt:
                 continue
             if not ticker or not side or qty <= 0 or price <= 0:
                 continue
@@ -181,8 +185,9 @@ def main() -> int:
             "fills": fills,
             "openStops": open_stops,
             "livePrices": live_prices,
-            "pruneBefore": f"{start_str}T00:00:00Z",
         }
+        if start_str:
+            payload_dict["pruneBefore"] = f"{start_str}T00:00:00Z"
         if account_equity is not None:
             payload_dict["accountEquity"] = account_equity
 

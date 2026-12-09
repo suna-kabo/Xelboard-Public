@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -29,6 +29,47 @@ export function JournalShell() {
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const journalScrollRef = useRef<number>(0);
+
+  const restoreJournalScroll = useCallback(() => {
+    const targetY = journalScrollRef.current;
+    if (targetY <= 0) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: "instant" as ScrollBehavior });
+      });
+    });
+  }, []);
+
+  const handleSelectTab = useCallback(
+    (tab: ActiveTab) => {
+      if (activeTab === "journal") {
+        journalScrollRef.current = window.scrollY;
+      }
+      setActiveTab(tab);
+      if (tab === "journal") {
+        restoreJournalScroll();
+      }
+    },
+    [activeTab, restoreJournalScroll]
+  );
+
+  const handleSelectTrade = useCallback(
+    (tr: EnrichedTradeDto) => {
+      if (activeTab === "journal") {
+        journalScrollRef.current = window.scrollY;
+      }
+      setSelectedTradeId(tr.id);
+    },
+    [activeTab]
+  );
+
+  const handleCloseDrawer = useCallback(() => {
+    setSelectedTradeId(null);
+    if (activeTab === "journal") {
+      restoreJournalScroll();
+    }
+  }, [activeTab, restoreJournalScroll]);
 
   const loadWorkspace = useCallback(async () => {
     try {
@@ -139,14 +180,11 @@ export function JournalShell() {
     updatedAt: new Date(),
   };
 
-  const containerWidth =
-    activeTab === "journal" ? "max-w-[1680px]" : "max-w-7xl";
-
   return (
     <div className="min-h-screen flex flex-col">
       <TopNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenNewTrade={() => setNewTradeOpen(true)}
         onRefreshAll={handleRefreshAll}
@@ -155,7 +193,7 @@ export function JournalShell() {
         openCount={summary.openCount}
       />
 
-      <main className={`flex-1 ${containerWidth} w-full mx-auto px-4 sm:px-6 py-6 transition-[max-width] duration-200`}>
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
         {loading ? (
           <div className="py-24 flex items-center justify-center">
             <Loader2 className="w-5 h-5 animate-spin text-[var(--ink-secondary)]" />
@@ -174,7 +212,7 @@ export function JournalShell() {
                   trades={trades}
                   summary={summary}
                   settings={settings}
-                  onSelectTrade={(tr) => setSelectedTradeId(tr.id)}
+                  onSelectTrade={handleSelectTrade}
                   onOpenNewTrade={() => setNewTradeOpen(true)}
                   onRefreshTrade={handleRefreshTrade}
                   refreshingId={refreshingId}
@@ -183,7 +221,7 @@ export function JournalShell() {
               {activeTab === "journal" && (
                 <JournalView
                   trades={trades}
-                  onSelectTrade={(tr) => setSelectedTradeId(tr.id)}
+                  onSelectTrade={handleSelectTrade}
                   onOpenNewTrade={() => setNewTradeOpen(true)}
                 />
               )}
@@ -199,8 +237,8 @@ export function JournalShell() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         trades={trades}
-        onSelectTrade={(tr) => setSelectedTradeId(tr.id)}
-        onSelectTab={setActiveTab}
+        onSelectTrade={handleSelectTrade}
+        onSelectTab={handleSelectTab}
         onRefreshAll={handleRefreshAll}
       />
 
@@ -212,7 +250,7 @@ export function JournalShell() {
 
       <TickerDetailDrawer
         trade={selectedTrade}
-        onClose={() => setSelectedTradeId(null)}
+        onClose={handleCloseDrawer}
         onUpdated={() => loadWorkspace()}
         onDeleted={() => loadWorkspace()}
       />

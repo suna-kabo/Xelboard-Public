@@ -15,14 +15,6 @@ import {
 } from "@/lib/format";
 
 const GRADE_OPTIONS = ["A+", "A", "B", "C", "F"] as const;
-const DISCIPLINE_TAGS = [
-  "Followed Plan",
-  "FOMO",
-  "Early Exit",
-  "Ignored Stop",
-  "Chased",
-  "Sized Right",
-];
 
 type ModalTab = "overview" | "fills";
 
@@ -45,7 +37,6 @@ export function TickerDetailDrawer({
   const [initialStopLossPrice, setInitialStopLossPrice] = useState("");
   const [entryStrategy, setEntryStrategy] = useState("");
   const [executionGrade, setExecutionGrade] = useState<string>("");
-  const [disciplineTags, setDisciplineTags] = useState<string[]>([]);
   const [entryThesis, setEntryThesis] = useState("");
   const [disciplineNotes, setDisciplineNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -66,7 +57,6 @@ export function TickerDetailDrawer({
     );
     setEntryStrategy(trade.entryStrategy ?? "");
     setExecutionGrade(trade.executionGrade ?? "");
-    setDisciplineTags(trade.disciplineTags ?? []);
     setEntryThesis(trade.entryThesis ?? "");
     setDisciplineNotes(trade.disciplineNotes ?? "");
     setFillSide(trade.direction === "LONG" ? "SELL" : "BUY");
@@ -83,12 +73,6 @@ export function TickerDetailDrawer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [trade, onClose]);
-
-  const toggleTag = (tag: string) => {
-    setDisciplineTags((prev) =>
-      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
-    );
-  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,7 +102,6 @@ export function TickerDetailDrawer({
           initialStopLossPrice: parsedInitialStop,
           entryStrategy: entryStrategy.trim() || "Unspecified",
           executionGrade: executionGrade || null,
-          disciplineTags,
           entryThesis,
           disciplineNotes,
         }),
@@ -194,7 +177,7 @@ export function TickerDetailDrawer({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-[95vw] max-w-6xl h-[90vh] bg-[var(--bg-surface)] border hairline-border rounded-xl shadow-2xl flex flex-col overflow-hidden"
+            className="w-[95vw] max-w-6xl h-[90vh] bg-[var(--bg-surface)] border hairline-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
             <div className="bg-[var(--bg-surface)] border-b hairline-border px-6 py-4 flex items-center justify-between gap-3 shrink-0">
@@ -423,38 +406,13 @@ export function TickerDetailDrawer({
                               key={grade}
                               type="button"
                               onClick={() => setExecutionGrade(active ? "" : grade)}
-                              className={`px-3.5 py-1.5 text-sm font-mono-num rounded-md border transition active:scale-[0.97] ${
+                              className={`px-3.5 py-1.5 text-sm font-mono-num rounded-full border transition active:scale-[0.97] ${
                                 active
                                   ? "bg-[var(--ink-primary)] text-[var(--bg-canvas)] border-[var(--ink-primary)]"
                                   : "surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                               }`}
                             >
                               {grade}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm text-[var(--ink-secondary)] mb-1.5">
-                        {t.detail.tags}
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        {DISCIPLINE_TAGS.map((tag) => {
-                          const active = disciplineTags.includes(tag);
-                          return (
-                            <button
-                              key={tag}
-                              type="button"
-                              onClick={() => toggleTag(tag)}
-                              className={`px-3.5 py-1.5 text-sm rounded-md border transition active:scale-[0.97] ${
-                                active
-                                  ? "border-[var(--signal-bull)]/50 bg-[var(--signal-bull)]/15 text-[var(--signal-bull)]"
-                                  : "surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                              }`}
-                            >
-                              {tag}
                             </button>
                           );
                         })}
@@ -641,7 +599,7 @@ export function TickerDetailDrawer({
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y hairline-border">
+                      <tbody className="row-divide">
                         {trade.fills.map((f) => (
                           <tr key={f.id}>
                             <td className="py-3 px-4">
