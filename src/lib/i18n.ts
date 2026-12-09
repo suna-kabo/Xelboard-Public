@@ -90,7 +90,7 @@ export const MESSAGES = {
       short: "SHORT",
       searchPlaceholder: "Filter ticker or setup...",
       empty:
-        "No trades logged yet. Run Sync-Xelboard.bat to pull Futu/IBKR fills or log a manual swing trade.",
+        "No trades logged yet. Run Setup-Auto-Sync.bat to pull Futu/IBKR fills or log a manual swing trade.",
       colNumDate: "# · Date",
       colTickerStrategy: "Ticker & Strategy",
       colPrices: "Entry → Current / Exit",
@@ -256,7 +256,7 @@ export const MESSAGES = {
       short: "做空 SHORT",
       searchPlaceholder: "搜尋股票代號或策略...",
       empty:
-        "暫時未有交易紀錄。你可以雙擊 Sync-Xelboard.bat 同步 Futu / IBKR 成交，或者手動入單。",
+        "暫時未有交易紀錄。你可以雙擊 Setup-Auto-Sync.bat 同步 Futu / IBKR 成交，或者手動入單。",
       colNumDate: "# · 日期",
       colTickerStrategy: "代號與策略",
       colPrices: "入場 → 現價 / 離場",

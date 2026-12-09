@@ -27,6 +27,44 @@ function loadEnvLocal() {
 
 loadEnvLocal();
 
+function ensureWindowsToolPaths() {
+  if (process.platform !== "win32") return;
+  const current = process.env.PATH || "";
+  const extraDirs: string[] = [];
+
+  const programFiles = process.env.ProgramFiles;
+  const programFilesX86 = process.env["ProgramFiles(x86)"];
+  const localAppData = process.env.LOCALAPPDATA;
+  const appData = process.env.APPDATA;
+
+  for (const dir of [
+    programFiles && path.join(programFiles, "nodejs"),
+    appData && path.join(appData, "npm"),
+    programFilesX86 && path.join(programFilesX86, "nodejs"),
+    localAppData && path.join(localAppData, "Programs", "nodejs"),
+  ]) {
+    if (dir && fs.existsSync(dir)) extraDirs.push(dir);
+  }
+
+  if (localAppData) {
+    const pyBase = path.join(localAppData, "Programs", "Python");
+    if (fs.existsSync(pyBase)) {
+      for (const entry of fs.readdirSync(pyBase, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^Python3/i.test(entry.name)) {
+          const pyDir = path.join(pyBase, entry.name);
+          extraDirs.push(pyDir, path.join(pyDir, "Scripts"));
+        }
+      }
+    }
+  }
+
+  if (extraDirs.length > 0) {
+    process.env.PATH = `${extraDirs.join(";")};${current}`;
+  }
+}
+
+ensureWindowsToolPaths();
+
 const PORT = Number(process.env.SYNC_BRIDGE_PORT || "4789");
 const HOST = "127.0.0.1";
 
@@ -141,6 +179,15 @@ const server = http.createServer(async (req, res) => {
 
   res.writeHead(404, { "Content-Type": "application/json" });
   res.end(JSON.stringify({ error: "Not found" }));
+});
+
+server.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRINUSE") {
+    console.log(`[Xelboard Bridge] Already running on http://${HOST}:${PORT}.`);
+    process.exit(0);
+  }
+  console.error("[Xelboard Bridge] Server error:", err.message);
+  process.exit(1);
 });
 
 server.listen(PORT, HOST, () => {

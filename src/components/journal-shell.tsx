@@ -12,6 +12,7 @@ import type {
   TradesApiResponse,
 } from "@/types/journal";
 import { TopNav, type ActiveTab } from "./top-nav";
+import { useAppPrefs } from "./providers";
 import { CommandPalette } from "./command-palette";
 import { PositionsView } from "./positions-view";
 import { JournalView } from "./journal-view";
@@ -21,6 +22,7 @@ import { ManualTradeModal } from "./manual-trade-modal";
 
 export function JournalShell() {
   const router = useRouter();
+  const { locale } = useAppPrefs();
   const [activeTab, setActiveTab] = useState<ActiveTab>("positions");
   const [data, setData] = useState<TradesApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +109,7 @@ export function JournalShell() {
     setRefreshingAll(true);
     try {
       let bridgeAvailable = false;
+      let bridgeWarned = false;
       try {
         const health = await fetch("http://127.0.0.1:4789/health", {
           signal: AbortSignal.timeout(450),
@@ -133,6 +136,7 @@ export function JournalShell() {
             return;
           }
           if (bridgeJson.message) {
+            bridgeWarned = true;
             toast.warning(bridgeJson.message);
           }
         } catch {
@@ -153,7 +157,20 @@ export function JournalShell() {
       };
       await loadWorkspace();
       if (res.ok && json.ok) {
-        toast.success(json.message ?? "Quotes & positions refreshed");
+        if (!bridgeWarned) {
+          const isCloudHost =
+            window.location.hostname !== "localhost" &&
+            window.location.hostname !== "127.0.0.1";
+          if (!bridgeAvailable && isCloudHost) {
+            toast.info(
+              locale === "zh"
+                ? "報價已更新 · 本機富途同步未啟動（喺電腦執行一次 Setup-Auto-Sync.bat）"
+                : "Quotes refreshed · Local Futu sync offline (run Setup-Auto-Sync.bat once on PC)"
+            );
+          } else {
+            toast.success(json.message ?? "Quotes & positions refreshed");
+          }
+        }
       } else {
         toast.error(json.error ?? "Refresh failed.");
       }
