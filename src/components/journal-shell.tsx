@@ -106,7 +106,46 @@ export function JournalShell() {
   const handleRefreshAll = async () => {
     setRefreshingAll(true);
     try {
-      const res = await fetch("/api/trades/refresh-all", { method: "POST" });
+      let bridgeAvailable = false;
+      try {
+        const health = await fetch("http://127.0.0.1:4789/health", {
+          signal: AbortSignal.timeout(450),
+        });
+        bridgeAvailable = health.ok;
+      } catch {
+        bridgeAvailable = false;
+      }
+
+      if (bridgeAvailable) {
+        try {
+          const bridgeRes = await fetch("http://127.0.0.1:4789/sync", {
+            method: "POST",
+            signal: AbortSignal.timeout(50_000),
+          });
+          const bridgeJson = (await bridgeRes.json()) as {
+            ok?: boolean;
+            synced?: boolean;
+            message?: string;
+          };
+          if (bridgeJson.synced) {
+            await loadWorkspace();
+            toast.success(bridgeJson.message ?? "Futu synced");
+            return;
+          }
+          if (bridgeJson.message) {
+            toast.warning(bridgeJson.message);
+          }
+        } catch {
+          // Fall through to quote refresh if bridge call fails
+        }
+      }
+
+      const res = await fetch(
+        bridgeAvailable
+          ? "/api/trades/refresh-all?mode=quotes"
+          : "/api/trades/refresh-all",
+        { method: "POST" }
+      );
       const json = (await res.json()) as {
         ok?: boolean;
         message?: string;

@@ -3,6 +3,18 @@ cd /d "%~dp0"
 echo === Xelboard Local Launcher ===
 echo.
 
+if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%APPDATA%\npm;%PATH%"
+if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "PATH=%ProgramFiles(x86)%\nodejs;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%PATH%"
+
+node -v >nul 2>&1
+if errorlevel 1 (
+  echo [ERROR] Node.js was not found.
+  echo Download and install Node.js LTS from: https://nodejs.org
+  pause
+  exit /b 1
+)
+
 if not exist "node_modules" (
   echo Installing dependencies (first run only)...
   call npm install

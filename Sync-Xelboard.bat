@@ -3,9 +3,14 @@ cd /d "%~dp0"
 echo === Xelboard Broker Sync (Futu OpenD + IBKR) ===
 echo.
 
-where node >nul 2>&1
+if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%APPDATA%\npm;%PATH%"
+if exist "%ProgramFiles(x86)%\nodejs\node.exe" set "PATH=%ProgramFiles(x86)%\nodejs;%PATH%"
+if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%PATH%"
+
+node -v >nul 2>&1
 if errorlevel 1 (
-  echo [ERROR] Node.js is not installed.
+  echo [ERROR] Node.js was not found.
+  echo Checked system PATH, "%ProgramFiles%\nodejs", and "%LOCALAPPDATA%\Programs\nodejs".
   echo Download and install Node.js LTS from: https://nodejs.org
   pause
   exit /b 1
@@ -23,7 +28,14 @@ if not exist "node_modules" (
 
 call node scripts\init-env.mjs
 
-where python >nul 2>&1
+python --version >nul 2>&1
+if errorlevel 1 (
+  for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python3*") do (
+    if exist "%%~D\python.exe" set "PATH=%%~D;%%~D\Scripts;%PATH%"
+  )
+)
+
+python --version >nul 2>&1
 if errorlevel 1 (
   echo [WARN] Python was not found in PATH — required for Futu OpenD sync.
   echo Download Python from: https://www.python.org/downloads/

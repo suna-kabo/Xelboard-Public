@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "setup": "node scripts/init-env.mjs",
+    "sync:bridge": "tsx scripts/sync-bridge.ts",
     "sync:brokers": "tsx scripts/sync-brokers.ts",
     "sync:futu": "python scripts/sync-futu.py"
   },
