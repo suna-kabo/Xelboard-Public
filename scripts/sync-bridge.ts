@@ -49,17 +49,19 @@ function ensureWindowsToolPaths() {
   if (localAppData) {
     const pyBase = path.join(localAppData, "Programs", "Python");
     if (fs.existsSync(pyBase)) {
-      for (const entry of fs.readdirSync(pyBase, { withFileTypes: true })) {
-        if (entry.isDirectory() && /^Python3/i.test(entry.name)) {
-          const pyDir = path.join(pyBase, entry.name);
-          extraDirs.push(pyDir, path.join(pyDir, "Scripts"));
-        }
+      const pyEntries = fs
+        .readdirSync(pyBase, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && /^Python3/i.test(entry.name))
+        .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }));
+      for (const entry of pyEntries) {
+        const pyDir = path.join(pyBase, entry.name);
+        extraDirs.push(pyDir, path.join(pyDir, "Scripts"));
       }
     }
   }
 
   if (extraDirs.length > 0) {
-    process.env.PATH = `${extraDirs.join(";")};${current}`;
+    process.env.PATH = current ? `${current};${extraDirs.join(";")}` : extraDirs.join(";");
   }
 }
 
@@ -103,12 +105,12 @@ async function runFutuSync(): Promise<{
       }
     );
 
-    const lines = `${stdout}\n${stderr}`
+    const futuLines = `${stdout}\n${stderr}`
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l.startsWith("[Futu]"));
 
-    const syncedLine = lines.find((l) => l.startsWith("[Futu] Synced Futu:"));
+    const syncedLine = futuLines.find((l) => l.startsWith("[Futu] Synced Futu:"));
     if (syncedLine) {
       return {
         ok: true,
@@ -117,13 +119,24 @@ async function runFutuSync(): Promise<{
       };
     }
 
-    const lastLine =
-      lines[lines.length - 1]?.replace(/^\[Futu\]\s*/, "") ||
+    const stderrLines = stderr
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const diagLine =
+      futuLines.find((l) => l.startsWith("[Futu] Sync failed:")) ||
+      stderrLines.find((l) => /ModuleNotFoundError:|Error:/i.test(l)) ||
+      futuLines.find((l) => !l.includes("Python sync exited with code")) ||
+      stderrLines.find((l) => !l.startsWith("[Futu] Python sync exited")) ||
+      futuLines[futuLines.length - 1];
+
+    const message =
+      diagLine?.replace(/^\[Futu\]\s*/, "") ||
       "Futu OpenD started — complete login in OpenD and click Refresh again.";
     return {
       ok: true,
       synced: false,
-      message: lastLine,
+      message,
     };
   } catch (err) {
     return {

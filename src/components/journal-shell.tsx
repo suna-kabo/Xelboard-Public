@@ -112,7 +112,7 @@ export function JournalShell() {
       let bridgeWarned = false;
       try {
         const health = await fetch("http://127.0.0.1:4789/health", {
-          signal: AbortSignal.timeout(450),
+          signal: AbortSignal.timeout(3000),
         });
         bridgeAvailable = health.ok;
       } catch {

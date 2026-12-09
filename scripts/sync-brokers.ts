@@ -212,6 +212,36 @@ async function pushFillsToJournal(
   console.log(`[${broker}] ${data.message}`);
 }
 
+function resolvePythonForFutu(): string {
+  const tryPython = (cmd: string): boolean => {
+    const check = spawnSync(cmd, ["-c", "import futu"], { stdio: "ignore" });
+    return check.status === 0;
+  };
+
+  if (tryPython("python")) return "python";
+
+  if (process.platform === "win32") {
+    const localAppData = process.env.LOCALAPPDATA;
+    if (localAppData) {
+      const pyBase = path.join(localAppData, "Programs", "Python");
+      if (fs.existsSync(pyBase)) {
+        const pyEntries = fs
+          .readdirSync(pyBase, { withFileTypes: true })
+          .filter((e) => e.isDirectory() && /^Python3/i.test(e.name))
+          .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }));
+        for (const entry of pyEntries) {
+          const candidate = path.join(pyBase, entry.name, "python.exe");
+          if (fs.existsSync(candidate) && tryPython(candidate)) {
+            return candidate;
+          }
+        }
+      }
+    }
+  }
+
+  return "python";
+}
+
 async function main() {
   loadEnvLocal();
 
@@ -237,7 +267,8 @@ async function main() {
     const port = Number(process.env.FUTU_OPEND_PORT ?? "11111");
     const reachable = await ensureFutuOpenDRunning(host, port);
     if (reachable) {
-      const res = spawnSync("python", ["scripts/sync-futu.py"], {
+      const pythonBin = resolvePythonForFutu();
+      const res = spawnSync(pythonBin, ["scripts/sync-futu.py"], {
         stdio: "inherit",
       });
       if (res.status !== 0) {

@@ -1,10 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const isUninstall = process.argv.includes("--uninstall");
 const port = Number(process.env.SYNC_BRIDGE_PORT || "4789");
 const healthUrl = `http://127.0.0.1:${port}/health`;
+
+function stopExistingBridge() {
+  spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-Command",
+      "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*sync-bridge*' -or $_.CommandLine -like '*sync:bridge*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+    ],
+    { stdio: "ignore" }
+  );
+}
 
 if (process.platform !== "win32") {
   console.log(
@@ -30,6 +42,7 @@ const startupDir = path.join(
 const vbsPath = path.join(startupDir, "Xelboard-Sync-Bridge.vbs");
 
 if (isUninstall) {
+  stopExistingBridge();
   if (fs.existsSync(vbsPath)) {
     fs.unlinkSync(vbsPath);
     console.log(`[OK] Removed Windows Startup auto-sync: ${vbsPath}`);
@@ -67,10 +80,8 @@ async function isBridgeHealthy() {
 
 async function main() {
   if (await isBridgeHealthy()) {
-    console.log(
-      "[OK] Background sync bridge is running silently and enabled on Windows startup."
-    );
-    return;
+    stopExistingBridge();
+    await new Promise((r) => setTimeout(r, 600));
   }
 
   const child = spawn("wscript.exe", [vbsPath], {
