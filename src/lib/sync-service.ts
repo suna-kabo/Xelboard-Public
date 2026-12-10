@@ -31,10 +31,18 @@ export async function getOrCreateSettings(): Promise<SettingsRow> {
   return created;
 }
 
+export interface HistoricalStopInput {
+  ticker: string;
+  stopPrice: number;
+  createdAt: Date;
+  status?: string;
+}
+
 export interface IngestFillsOptions {
   brokerLabel: string;
   incomingFills: RawFillInput[];
   openStops?: Record<string, number>;
+  historicalStops?: HistoricalStopInput[];
   livePrices?: Record<string, number>;
   pruneBefore?: Date;
   accountEquity?: number;
@@ -57,6 +65,7 @@ export async function ingestBrokerFills(
     brokerLabel,
     incomingFills,
     openStops,
+    historicalStops,
     livePrices,
     pruneBefore,
     accountEquity,
@@ -172,6 +181,19 @@ export async function ingestBrokerFills(
     const liveTelemetry = telemetryMap.get(group.ticker);
 
     const now = new Date();
+    const matchingHistStops = (historicalStops ?? [])
+      .filter((s) => {
+        if (s.ticker.trim().toUpperCase() !== group.ticker) return false;
+        const ts = s.createdAt.getTime();
+        const winStart = group.entryDate.getTime() - 10 * 60_000;
+        const winEnd = (group.exitDate ?? now).getTime() + 5 * 60_000;
+        return ts >= winStart && ts <= winEnd;
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const histInitialStop = matchingHistStops[0]?.stopPrice;
+    const histFinalStop =
+      matchingHistStops[matchingHistStops.length - 1]?.stopPrice;
+
     const brokerStop =
       group.status === "OPEN" ? openStops?.[group.ticker] : undefined;
     const brokerLivePrice =
@@ -192,9 +214,14 @@ export async function ingestBrokerFills(
       totalEntryShares: group.totalEntryShares,
       realizedPnl: group.realizedPnl,
       stopLossPrice:
-        brokerStop ?? existing?.stopLossPrice ?? preset?.stopLossPrice ?? null,
+        brokerStop ??
+        existing?.stopLossPrice ??
+        histFinalStop ??
+        preset?.stopLossPrice ??
+        null,
       initialStopLossPrice:
         existing?.initialStopLossPrice ??
+        histInitialStop ??
         brokerStop ??
         preset?.initialStopLossPrice ??
         null,

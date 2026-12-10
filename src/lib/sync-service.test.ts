@@ -129,4 +129,72 @@ describe("ingestBrokerFills (PGlite integration)", () => {
     expect(tslaTrades[0]?.currentPrice).toBe(365.25);
     expect(tslaTrades[0]?.stopLossPrice).toBe(340.0);
   });
+
+  it("backfills cancelled historical stop orders onto closed early-exit trades within their exact time window", async () => {
+    await ingestBrokerFills({
+      brokerLabel: "Futu",
+      incomingFills: [
+        // Trade 1 (Dec 08 closed early before stop was hit)
+        {
+          externalFillId: "ntap-1-buy",
+          broker: "Futu",
+          ticker: "NTAP",
+          side: "BUY",
+          quantity: 10,
+          price: 190,
+          executedAt: new Date("2026-12-08T09:35:00Z"),
+        },
+        {
+          externalFillId: "ntap-1-sell",
+          broker: "Futu",
+          ticker: "NTAP",
+          side: "SELL",
+          quantity: 10,
+          price: 187,
+          executedAt: new Date("2026-12-08T11:15:00Z"),
+        },
+        // Trade 2 (Dec 10 new open trade with a different active stop)
+        {
+          externalFillId: "ntap-2-buy",
+          broker: "Futu",
+          ticker: "NTAP",
+          side: "BUY",
+          quantity: 10,
+          price: 191,
+          executedAt: new Date("2026-12-10T09:35:00Z"),
+        },
+      ],
+      openStops: { NTAP: 184.0 },
+      historicalStops: [
+        {
+          ticker: "NTAP",
+          stopPrice: 183.0,
+          createdAt: new Date("2026-12-08T09:44:27Z"),
+          status: "CANCELLED_ALL",
+        },
+        {
+          ticker: "NTAP",
+          stopPrice: 184.0,
+          createdAt: new Date("2026-12-10T09:36:24Z"),
+          status: "WAITING_SUBMIT",
+        },
+      ],
+      fetchTelemetry: false,
+      useDemoPresets: false,
+    });
+
+    const { tradeRows } = await listTradesWithFills();
+    const ntapTrades = tradeRows
+      .filter((t) => t.broker === "Futu" && t.ticker === "NTAP")
+      .sort((a, b) => a.entryDate.getTime() - b.entryDate.getTime());
+
+    expect(ntapTrades).toHaveLength(2);
+    expect(ntapTrades[0]?.status).toBe("CLOSED");
+    expect(ntapTrades[0]?.initialStopLossPrice).toBe(183.0);
+    expect(ntapTrades[0]?.stopLossPrice).toBe(183.0);
+
+    expect(ntapTrades[1]?.status).toBe("OPEN");
+    expect(ntapTrades[1]?.initialStopLossPrice).toBe(184.0);
+    expect(ntapTrades[1]?.stopLossPrice).toBe(184.0);
+  });
 });

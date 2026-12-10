@@ -11,6 +11,15 @@ from pathlib import Path
 from futu import Currency, OpenSecTradeContext, RET_OK, TrdEnv, TrdMarket
 
 ACTIVE_ORDER_STATUSES = {"SUBMITTED", "SUBMITTING", "WAITING_SUBMIT", "FILLED_PART"}
+HISTORICAL_STOP_STATUSES = {
+    "FILLED_ALL",
+    "FILLED_PART",
+    "CANCELLED_ALL",
+    "CANCELLED_PART",
+    "SUBMITTED",
+    "SUBMITTING",
+    "WAITING_SUBMIT",
+}
 STOP_ORDER_TYPES = {
     "STOP",
     "STOP_LIMIT",
@@ -155,6 +164,50 @@ def main() -> int:
         elif ret_orders != RET_OK:
             print(f"[Futu] Warning querying active orders: {orders_df}", file=sys.stderr)
 
+        historical_stops: list[dict] = []
+        ret_hist_orders, hist_orders_df = trd_ctx.history_order_list_query(
+            start=query_start,
+            end=end_str,
+            trd_env=trd_env,
+        )
+        if (
+            ret_hist_orders == RET_OK
+            and hist_orders_df is not None
+            and not hist_orders_df.empty
+        ):
+            for row in hist_orders_df.to_dict("records"):
+                status = str(row.get("order_status") or "").upper()
+                otype = str(row.get("order_type") or "").upper()
+                if (
+                    status not in HISTORICAL_STOP_STATUSES
+                    or otype not in STOP_ORDER_TYPES
+                ):
+                    continue
+                ticker = strip_us_prefix(row.get("code"))
+                aux_val = row.get("aux_price")
+                px_val = row.get("price")
+                stop_px = (
+                    float(aux_val)
+                    if aux_val not in (None, "", "N/A") and float(aux_val or 0) > 0
+                    else float(px_val or 0)
+                )
+                created_dt = parse_futu_datetime(row.get("create_time"))
+                if ticker and stop_px > 0 and created_dt is not None:
+                    historical_stops.append(
+                        {
+                            "ticker": ticker,
+                            "stopPrice": stop_px,
+                            "createdAt": created_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                            "status": status,
+                        }
+                    )
+            historical_stops.sort(key=lambda item: str(item["createdAt"]))
+        elif ret_hist_orders != RET_OK:
+            print(
+                f"[Futu] Warning querying historical orders: {hist_orders_df}",
+                file=sys.stderr,
+            )
+
         live_prices: dict[str, float] = {}
         ret_pos, pos_df = trd_ctx.position_list_query(trd_env=trd_env)
         if ret_pos == RET_OK and pos_df is not None and not pos_df.empty:
@@ -184,6 +237,7 @@ def main() -> int:
             "broker": "Futu",
             "fills": fills,
             "openStops": open_stops,
+            "historicalStops": historical_stops,
             "livePrices": live_prices,
         }
         if start_str:
