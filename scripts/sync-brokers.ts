@@ -171,13 +171,38 @@ async function ensureFutuOpenDRunning(host: string, port: number): Promise<boole
   }
 
   console.log(`[Futu] Launching Futu OpenD: ${exe}`);
-  const child = spawn(exe, [], {
-    detached: true,
-    stdio: "ignore",
+  let launchFailed = false;
+  const child =
+    process.platform === "win32"
+      ? spawn(
+          "powershell.exe",
+          [
+            "-NoProfile",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            `Start-Process -FilePath '${exe.replace(/'/g, "''")}' -WorkingDirectory '${path.dirname(exe).replace(/'/g, "''")}'`,
+          ],
+          {
+            detached: true,
+            stdio: "ignore",
+            windowsHide: true,
+          }
+        )
+      : spawn(exe, [], {
+          cwd: path.dirname(exe),
+          detached: true,
+          stdio: "ignore",
+        });
+
+  child.on("error", (err) => {
+    launchFailed = true;
+    console.warn(`[Futu] Could not auto-launch Futu OpenD: ${err.message}`);
   });
   child.unref();
 
   for (let i = 0; i < 20; i++) {
+    if (launchFailed) return false;
     await new Promise((r) => setTimeout(r, 1500));
     if (await checkFutuOpenDPort(host, port)) {
       return true;

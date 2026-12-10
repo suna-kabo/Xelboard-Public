@@ -139,10 +139,19 @@ async function runFutuSync(): Promise<{
       message,
     };
   } catch (err) {
+    const raw = err instanceof Error ? err.message : "Local Futu sync failed.";
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const concise =
+      lines.find((l) => /^Error:/i.test(l) || /\[Futu\]/.test(l)) ||
+      lines[0] ||
+      "Local Futu sync failed.";
     return {
       ok: false,
       synced: false,
-      message: err instanceof Error ? err.message : "Local Futu sync failed.",
+      message: concise.slice(0, 180),
     };
   }
 }
