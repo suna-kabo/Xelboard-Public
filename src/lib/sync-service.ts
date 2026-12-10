@@ -140,6 +140,11 @@ export async function ingestBrokerFills(
     activeIdsByPair.set(pairKey, set);
   }
   let tradesUpdated = 0;
+  const currentSettings = await getOrCreateSettings();
+  const snapshotEquity =
+    accountEquity != null && accountEquity > 0
+      ? accountEquity
+      : currentSettings.accountEquity;
 
   // Pre-fetch telemetry once per touched ticker if enabled
   const telemetryMap = new Map<string, Awaited<ReturnType<typeof fetchTickerTelemetry>>>();
@@ -193,6 +198,7 @@ export async function ingestBrokerFills(
         brokerStop ??
         preset?.initialStopLossPrice ??
         null,
+      entryAccountEquity: existing?.entryAccountEquity ?? snapshotEquity,
       currentPrice:
         brokerLivePrice ??
         liveTelemetry?.currentPrice ??

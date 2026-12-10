@@ -9,7 +9,7 @@ import { DirectionBadge, ExitStatusBadge } from "./status-badge";
 import {
   formatPct,
   formatPrice,
-  formatR,
+  formatTradeR,
   getPnlColorClass,
 } from "@/lib/format";
 
@@ -90,8 +90,8 @@ export function JournalView({
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [directionFilter, setDirectionFilter] = useState<"ALL" | "LONG" | "SHORT">("ALL");
   const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] = useState<JournalSortKey>("date");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [sortBy, setSortBy] = useState<JournalSortKey>("number");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   const handleColumnSort = (key: JournalSortKey) => {
     if (sortBy === key) {
@@ -127,7 +127,10 @@ export function JournalView({
       } else {
         cmp = Number(va) - Number(vb);
       }
-      return sortDir === "asc" ? cmp : -cmp;
+      if (cmp !== 0) {
+        return sortDir === "asc" ? cmp : -cmp;
+      }
+      return a.tradeNumber - b.tradeNumber;
     });
   }, [trades, statusFilter, directionFilter, query, sortBy, sortDir]);
 
@@ -415,8 +418,7 @@ export function JournalView({
                     <td className="py-3.5 px-3 font-mono-num text-xs whitespace-nowrap">
                       <div>{formatPct(tr.metrics.riskPct, 2)}</div>
                       <div className="text-[11px] text-[var(--ink-secondary)]">
-                        Stop {formatPct(tr.metrics.stopLossAdrPct, 0)} · ADR{" "}
-                        {formatPct(tr.currentAdrPct, 1)}
+                        Stop/ADR {formatPct(tr.metrics.stopLossAdrPct, 0)}
                       </div>
                     </td>
 
@@ -424,7 +426,7 @@ export function JournalView({
                       className={`py-3.5 px-3 font-mono-num whitespace-nowrap ${pnlColor}`}
                     >
                       <div className="font-semibold text-base leading-tight">
-                        {formatR(tr.metrics.rr)}
+                        {formatTradeR(tr)}
                       </div>
                       <div className="text-xs mt-0.5">
                         {money(tr.metrics.pnlDollar, true)} (

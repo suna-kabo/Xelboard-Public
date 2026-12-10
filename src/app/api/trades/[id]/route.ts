@@ -9,6 +9,7 @@ import { computeTradeMetrics } from "@/lib/trade-math";
 const patchTradeSchema = z.object({
   stopLossPrice: z.number().positive().nullable().optional(),
   initialStopLossPrice: z.number().positive().nullable().optional(),
+  entryAccountEquity: z.number().positive().nullable().optional(),
   entryStrategy: z.string().min(1).max(60).optional(),
   entryThesis: z.string().max(4000).optional(),
   executionGrade: z.enum(["A+", "A", "B", "C", "F"]).nullable().optional(),
@@ -78,12 +79,17 @@ export async function PATCH(
       parsed.data.initialStopLossPrice !== undefined
         ? parsed.data.initialStopLossPrice
         : existing.initialStopLossPrice ?? nextStop;
+    const nextEntryAccountEquity =
+      parsed.data.entryAccountEquity !== undefined
+        ? parsed.data.entryAccountEquity
+        : existing.entryAccountEquity;
 
     const [updated] = await db
       .update(trades)
       .set({
         stopLossPrice: nextStop,
         initialStopLossPrice: nextInitialStop,
+        entryAccountEquity: nextEntryAccountEquity,
         entryStrategy: parsed.data.entryStrategy ?? existing.entryStrategy,
         entryThesis: parsed.data.entryThesis ?? existing.entryThesis,
         executionGrade:

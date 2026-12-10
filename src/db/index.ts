@@ -71,6 +71,7 @@ const SCHEMA_STATEMENTS = [
     realized_pnl DOUBLE PRECISION NOT NULL DEFAULT 0,
     stop_loss_price DOUBLE PRECISION,
     initial_stop_loss_price DOUBLE PRECISION,
+    entry_account_equity DOUBLE PRECISION,
     current_price DOUBLE PRECISION,
     entry_adr_pct DOUBLE PRECISION,
     current_adr_pct DOUBLE PRECISION,
@@ -113,6 +114,7 @@ const SCHEMA_STATEMENTS = [
   `INSERT INTO settings (id, account_equity, default_risk_pct, trail_ema, first_trim_r)
    VALUES (1, 100000, 1.0, '10', 3.0)
    ON CONFLICT (id) DO NOTHING`,
+  `ALTER TABLE trades ADD COLUMN IF NOT EXISTS entry_account_equity DOUBLE PRECISION`,
 ];
 
 export async function ensureSchema(): Promise<void> {

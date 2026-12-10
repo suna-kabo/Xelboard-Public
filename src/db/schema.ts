@@ -33,6 +33,7 @@ export const trades = pgTable("trades", {
   realizedPnl: doublePrecision("realized_pnl").notNull().default(0),
   stopLossPrice: doublePrecision("stop_loss_price"),
   initialStopLossPrice: doublePrecision("initial_stop_loss_price"),
+  entryAccountEquity: doublePrecision("entry_account_equity"),
   currentPrice: doublePrecision("current_price"),
   entryAdrPct: doublePrecision("entry_adr_pct"),
   currentAdrPct: doublePrecision("current_adr_pct"),

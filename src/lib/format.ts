@@ -40,6 +40,30 @@ export function formatR(value: number | null | undefined): string {
   return `${prefix}${value.toFixed(2)}R`;
 }
 
+export function formatTradeR(trade: {
+  direction: string;
+  entryPrice: number;
+  stopLossPrice: number | null;
+  initialStopLossPrice: number | null;
+  metrics: { rr: number | null; pnlPct: number | null };
+}): string {
+  const { rr, pnlPct } = trade.metrics;
+  if (rr != null) {
+    if (Math.abs(rr) < 0.05) return "BE";
+    return formatR(rr);
+  }
+  const anchorStop = trade.initialStopLossPrice ?? trade.stopLossPrice;
+  if (anchorStop != null) {
+    const isLong = trade.direction === "LONG";
+    const initialRisk = isLong
+      ? trade.entryPrice - anchorStop
+      : anchorStop - trade.entryPrice;
+    if (initialRisk <= 0) return "BE";
+  }
+  if (pnlPct != null && Math.abs(pnlPct) < 0.5) return "BE";
+  return "—";
+}
+
 export function formatDateShort(value: string | Date | null | undefined): string {
   if (!value) return "—";
   const d = typeof value === "string" ? new Date(value) : value;

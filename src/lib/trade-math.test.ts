@@ -10,7 +10,7 @@ import {
   computePortfolioSummary,
   type DailyBar,
 } from "./trade-math";
-import { formatMoney } from "./format";
+import { formatMoney, formatTradeR } from "./format";
 import type { TradeRow } from "@/db/schema";
 
 function makeTrade(overrides: Partial<TradeRow> = {}): TradeRow {
@@ -31,6 +31,7 @@ function makeTrade(overrides: Partial<TradeRow> = {}): TradeRow {
     realizedPnl: 0,
     stopLossPrice: 96,
     initialStopLossPrice: 96,
+    entryAccountEquity: null,
     currentPrice: 112,
     entryAdrPct: 4.0,
     currentAdrPct: 4.2,
@@ -309,5 +310,77 @@ describe("computePortfolioSummary", () => {
 
     expect(formatMoney(100, true, "HKD")).toBe("+HK$778.00");
     expect(formatMoney(-100, false, "USD")).toBe("-$100.00");
+  });
+
+  it("locks initial riskPct to entryAccountEquity when account balance later changes", () => {
+    const trade = makeTrade({
+      entryPrice: 100,
+      totalEntryShares: 100,
+      openShares: 100,
+      stopLossPrice: 96,
+      initialStopLossPrice: 96,
+      entryAccountEquity: 20000, // $400 risk / $20,000 = 2.00%
+    });
+
+    // User deposits money so current equity doubles to $40,000
+    const metrics = computeTradeMetrics(trade, {
+      ...defaultSettings,
+      accountEquity: 40000,
+    });
+
+    expect(metrics.riskPct).toBeCloseTo(2.0, 4); // Still 2.00% of original $20k portfolio
+    expect(metrics.openRiskPct).toBeCloseTo(1.0, 4); // Live open heat reflects current $40k equity
+  });
+
+  it("formats breakeven stops, near-zero R, and near-zero PnL trades as BE via formatTradeR", () => {
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        entryPrice: 100,
+        stopLossPrice: 100,
+        initialStopLossPrice: 100,
+        metrics: { rr: null, pnlPct: 1.2 },
+      })
+    ).toBe("BE");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        entryPrice: 100,
+        stopLossPrice: 96,
+        initialStopLossPrice: 96,
+        metrics: { rr: 0.02, pnlPct: 0.08 },
+      })
+    ).toBe("BE");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        entryPrice: 100,
+        stopLossPrice: null,
+        initialStopLossPrice: null,
+        metrics: { rr: null, pnlPct: 0.25 },
+      })
+    ).toBe("BE");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        entryPrice: 100,
+        stopLossPrice: 96,
+        initialStopLossPrice: 96,
+        metrics: { rr: 2.0, pnlPct: 8.0 },
+      })
+    ).toBe("+2.00R");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        entryPrice: 100,
+        stopLossPrice: null,
+        initialStopLossPrice: null,
+        metrics: { rr: null, pnlPct: 5.5 },
+      })
+    ).toBe("—");
   });
 });

@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Search, ArrowRight } from "lucide-react";
 import type { EnrichedTradeDto } from "@/types/journal";
 import type { ActiveTab } from "./top-nav";
-import { formatR } from "@/lib/format";
+import { formatTradeR } from "@/lib/format";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -55,7 +55,7 @@ export function CommandPalette({
       .map((tr) => ({
         id: `trade-${tr.id}`,
         label: `${tr.ticker} (${tr.direction} · ${tr.status})`,
-        hint: `${tr.entryStrategy} · ${formatR(tr.metrics.rr)}`,
+        hint: `${tr.entryStrategy} · ${formatTradeR(tr)}`,
         action: () => {
           onSelectTrade(tr);
           onClose();

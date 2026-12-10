@@ -88,6 +88,7 @@ export async function POST(request: NextRequest) {
         realizedPnl: 0,
         stopLossPrice: stop,
         initialStopLossPrice: stop,
+        entryAccountEquity: currentSettings.accountEquity,
         currentPrice: telemetry.currentPrice,
         entryAdrPct: telemetry.currentAdrPct,
         currentAdrPct: telemetry.currentAdrPct,

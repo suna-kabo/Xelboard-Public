@@ -12,7 +12,7 @@ import {
   formatDateShort,
   formatPct,
   formatPrice,
-  formatR,
+  formatTradeR,
 } from "@/lib/format";
 
 const GRADE_OPTIONS = ["A+", "A", "B", "C", "F"] as const;
@@ -275,7 +275,7 @@ export function TickerDetailDrawer({
                             : ""
                         }`}
                       >
-                        {formatR(trade.metrics.rr)}
+                        {formatTradeR(trade)}
                       </div>
                     </div>
                     <div className="bg-[var(--bg-surface)] p-4">

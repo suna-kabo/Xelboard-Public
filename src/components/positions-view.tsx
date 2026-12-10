@@ -10,7 +10,7 @@ import {
   formatDateShort,
   formatPct,
   formatPrice,
-  formatR,
+  formatTradeR,
   getPnlColorClass,
 } from "@/lib/format";
 
@@ -349,7 +349,7 @@ export function PositionsView({
 
                       <td className="py-3.5 px-4 font-mono-num">
                         <div className={`text-sm font-semibold ${pnlColor}`}>
-                          {formatR(trade.metrics.rr)}
+                          {formatTradeR(trade)}
                         </div>
                         <div className={`mt-1 text-xs ${pnlColor}`}>
                           {money(trade.metrics.pnlDollar, true)} (
@@ -410,7 +410,7 @@ export function PositionsView({
                     <div>
                       <div className="text-[var(--ink-secondary)]">RR / P&L</div>
                       <div className={`font-semibold ${pnlColor}`}>
-                        {formatR(trade.metrics.rr)} ({money(trade.metrics.pnlDollar, true)})
+                        {formatTradeR(trade)} ({money(trade.metrics.pnlDollar, true)})
                       </div>
                     </div>
                     <div>

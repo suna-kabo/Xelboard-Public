@@ -136,13 +136,15 @@ export function computeTradeMetrics(
     Math.round((endTime - trade.entryDate.getTime()) / (1000 * 60 * 60 * 24))
   );
 
+  const equityAtEntry = trade.entryAccountEquity ?? settings.accountEquity;
   const activePrice = isOpen ? trade.currentPrice : trade.exitPrice;
   const sharesForValue = isOpen ? trade.openShares : trade.totalEntryShares;
   const basisPrice = isOpen && activePrice != null ? activePrice : trade.entryPrice;
   const positionValue = sharesForValue > 0 ? sharesForValue * basisPrice : null;
+  const sizeBasisEquity = isOpen ? settings.accountEquity : equityAtEntry;
   const positionSizePct =
-    positionValue != null && settings.accountEquity > 0
-      ? (positionValue / settings.accountEquity) * 100
+    positionValue != null && sizeBasisEquity > 0
+      ? (positionValue / sizeBasisEquity) * 100
       : null;
 
   let pnlDollar: number | null = null;
@@ -184,8 +186,8 @@ export function computeTradeMetrics(
   const riskDollar =
     riskPerShare != null ? riskPerShare * trade.totalEntryShares : null;
   const riskPct =
-    riskDollar != null && settings.accountEquity > 0
-      ? (riskDollar / settings.accountEquity) * 100
+    riskDollar != null && equityAtEntry > 0
+      ? (riskDollar / equityAtEntry) * 100
       : null;
 
   // Open Risk % drops to 0 once current stop-loss is at or beyond breakeven
@@ -228,7 +230,7 @@ export function computeTradeMetrics(
 
   let stopLossAdrPct: number | null = null;
   const refAdr = trade.entryAdrPct ?? trade.currentAdrPct;
-  const stopForAdr = activeStop ?? anchorStop;
+  const stopForAdr = anchorStop ?? activeStop;
   if (stopForAdr != null && refAdr != null && refAdr > 0 && trade.entryPrice > 0) {
     const entryStopPct =
       (Math.abs(trade.entryPrice - stopForAdr) / trade.entryPrice) * 100;
