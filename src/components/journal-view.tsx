@@ -391,18 +391,15 @@ export function JournalView({
                       <div className="font-medium">
                         {formatPrice(tr.stopLossPrice)}
                       </div>
-                      <div className="text-[11px] text-[var(--ink-secondary)]">
-                        {formatPct(tr.metrics.stopDistancePct, 1)}
-                        {tr.initialStopLossPrice != null &&
-                          tr.stopLossPrice != null &&
-                          Math.abs(tr.initialStopLossPrice - tr.stopLossPrice) >
-                            0.001 && (
-                            <span>
-                              {" "}· {t.columns.origStop}{" "}
-                              {formatPrice(tr.initialStopLossPrice)}
-                            </span>
-                          )}
-                      </div>
+                      {tr.initialStopLossPrice != null &&
+                        tr.stopLossPrice != null &&
+                        Math.abs(tr.initialStopLossPrice - tr.stopLossPrice) >
+                          0.001 && (
+                          <div className="text-[11px] text-[var(--ink-secondary)]">
+                            {t.columns.origStop}{" "}
+                            {formatPrice(tr.initialStopLossPrice)}
+                          </div>
+                        )}
                     </td>
 
                     <td className="py-3.5 px-3 font-mono-num text-xs whitespace-nowrap">

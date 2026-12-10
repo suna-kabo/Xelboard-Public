@@ -42,14 +42,16 @@ export function formatR(value: number | null | undefined): string {
 
 export function formatTradeR(trade: {
   direction: string;
+  status?: string;
   entryPrice: number;
   stopLossPrice: number | null;
   initialStopLossPrice: number | null;
   metrics: { rr: number | null; pnlPct: number | null };
 }): string {
   const { rr, pnlPct } = trade.metrics;
+  const isClosed = trade.status === "CLOSED";
   if (rr != null) {
-    if (Math.abs(rr) < 0.05) return "BE";
+    if (Math.abs(rr) <= (isClosed ? 0.15 : 0.05)) return "BE";
     return formatR(rr);
   }
   const anchorStop = trade.initialStopLossPrice ?? trade.stopLossPrice;
@@ -60,7 +62,7 @@ export function formatTradeR(trade: {
       : anchorStop - trade.entryPrice;
     if (initialRisk <= 0) return "BE";
   }
-  if (pnlPct != null && Math.abs(pnlPct) < 0.5) return "BE";
+  if (pnlPct != null && Math.abs(pnlPct) <= (isClosed ? 1.0 : 0.5)) return "BE";
   return "—";
 }
 

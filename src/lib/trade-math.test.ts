@@ -376,11 +376,45 @@ describe("computePortfolioSummary", () => {
     expect(
       formatTradeR({
         direction: "LONG",
+        status: "OPEN",
         entryPrice: 100,
         stopLossPrice: null,
         initialStopLossPrice: null,
         metrics: { rr: null, pnlPct: 5.5 },
       })
     ).toBe("—");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        status: "CLOSED",
+        entryPrice: 100,
+        stopLossPrice: 96,
+        initialStopLossPrice: 96,
+        metrics: { rr: -0.12, pnlPct: -0.48 },
+      })
+    ).toBe("BE");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        status: "CLOSED",
+        entryPrice: 100,
+        stopLossPrice: null,
+        initialStopLossPrice: null,
+        metrics: { rr: null, pnlPct: -0.8 },
+      })
+    ).toBe("BE");
+
+    expect(
+      formatTradeR({
+        direction: "LONG",
+        status: "OPEN",
+        entryPrice: 100,
+        stopLossPrice: 96,
+        initialStopLossPrice: 96,
+        metrics: { rr: 0.12, pnlPct: 0.48 },
+      })
+    ).toBe("+0.12R");
   });
 });
