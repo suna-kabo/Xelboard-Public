@@ -68,7 +68,7 @@
 
 1. Install &amp; sign in to **Futu OpenD (GUI)** and/or **IBKR Client Portal Gateway**.
 2. Install **Python** from [python.org/downloads](https://www.python.org/downloads/) (check **`Add python.exe to PATH`**).
-3. Double-click **`Setup-Auto-Sync.bat`** once — auto-installs `futu-api`, syncs your broker immediately, and installs a silent Windows background agent so clicking **Refresh** on your Vercel site always pulls fresh Futu fills, stops, and equity without opening any terminal windows. *(Run `Setup-Auto-Sync.bat --uninstall` anytime to remove auto-start.)*
+3. Double-click **`Setup-Auto-Sync.bat`** once — auto-installs `futu-api` and sets up a silent Windows background agent. Whenever **Futu OpenD** is open and signed in, clicking **Refresh** on Xelboard pulls fresh Futu fills, stops, equity, and market quotes (or prompts you to open OpenD if it is closed). *(Run `Setup-Auto-Sync.bat --uninstall` anytime to remove auto-start.)*
 
 ### Cloud Deploy (Vercel + Neon Postgres)
 
@@ -86,7 +86,6 @@
 | `SYNC_TOKEN` | Broker sync | Auto-generated | Bearer token for `POST /api/sync` |
 | `JOURNAL_APP_URL` | Broker sync | `http://localhost:3000` | Target URL for local sync scripts |
 | `FUTU_START_DATE` | Optional | All history | Optional `YYYY-MM-DD` cutoff (e.g. `2026-12-01`) |
-| `FUTU_OPEND_EXE` | Optional | Auto-detected | Custom path to `Futu_OpenD-GUI.exe` |
 
 ---
 

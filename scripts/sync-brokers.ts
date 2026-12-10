@@ -8,10 +8,10 @@
  *   npm run sync:brokers -- --broker=all
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import net from "node:net";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import { sortPythonVersionDirs } from "../src/lib/sync-bridge-utils";
 
 interface NormalizedFill {
   externalFillId: string;
@@ -101,7 +101,7 @@ async function fetchIbkrFills(gatewayUrl: string): Promise<NormalizedFill[]> {
 async function checkFutuOpenDPort(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = new net.Socket();
-    socket.setTimeout(2500);
+    socket.setTimeout(1500);
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);
@@ -113,106 +113,6 @@ async function checkFutuOpenDPort(host: string, port: number): Promise<boolean> 
     });
     socket.connect(port, host);
   });
-}
-
-function findFutuOpenDExe(): string | null {
-  const configured = process.env.FUTU_OPEND_EXE?.trim();
-  if (configured && fs.existsSync(configured)) {
-    return configured;
-  }
-  if (process.platform !== "win32") return null;
-
-  const roots = [
-    path.join(os.homedir(), "Downloads"),
-    path.join(os.homedir(), "Desktop"),
-    "C:\\Futu",
-  ];
-  let fallbackCli: string | null = null;
-
-  const scan = (dir: string, depth: number): string | null => {
-    if (depth > 4 || !fs.existsSync(dir)) return null;
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return null;
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isFile()) {
-        if (/^Futu_OpenD-GUI.*\.exe$/i.test(entry.name)) return fullPath;
-        if (!fallbackCli && /^FutuOpenD\.exe$/i.test(entry.name)) {
-          fallbackCli = fullPath;
-        }
-      } else if (entry.isDirectory()) {
-        const hit = scan(fullPath, depth + 1);
-        if (hit) return hit;
-      }
-    }
-    return null;
-  };
-
-  for (const root of roots) {
-    const hit = scan(root, 0);
-    if (hit) return hit;
-  }
-  return fallbackCli;
-}
-
-async function ensureFutuOpenDRunning(host: string, port: number): Promise<boolean> {
-  if (await checkFutuOpenDPort(host, port)) return true;
-
-  const exe = findFutuOpenDExe();
-  if (!exe) {
-    console.warn(
-      `[Futu] OpenD not reachable at ${host}:${port}. Start Futu OpenD and log in first (or set FUTU_OPEND_EXE in .env.local).`
-    );
-    return false;
-  }
-
-  console.log(`[Futu] Launching Futu OpenD: ${exe}`);
-  let launchFailed = false;
-  const child =
-    process.platform === "win32"
-      ? spawn(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-WindowStyle",
-            "Hidden",
-            "-Command",
-            `Start-Process -FilePath '${exe.replace(/'/g, "''")}' -WorkingDirectory '${path.dirname(exe).replace(/'/g, "''")}'`,
-          ],
-          {
-            detached: true,
-            stdio: "ignore",
-            windowsHide: true,
-          }
-        )
-      : spawn(exe, [], {
-          cwd: path.dirname(exe),
-          detached: true,
-          stdio: "ignore",
-        });
-
-  child.on("error", (err) => {
-    launchFailed = true;
-    console.warn(`[Futu] Could not auto-launch Futu OpenD: ${err.message}`);
-  });
-  child.unref();
-
-  for (let i = 0; i < 20; i++) {
-    if (launchFailed) return false;
-    await new Promise((r) => setTimeout(r, 1500));
-    if (await checkFutuOpenDPort(host, port)) {
-      return true;
-    }
-  }
-
-  console.warn(
-    `[Futu] Futu OpenD launched, waiting for login at ${host}:${port}. Complete login in the OpenD window, then retry.`
-  );
-  return false;
 }
 
 async function pushFillsToJournal(
@@ -250,12 +150,14 @@ function resolvePythonForFutu(): string {
     if (localAppData) {
       const pyBase = path.join(localAppData, "Programs", "Python");
       if (fs.existsSync(pyBase)) {
-        const pyEntries = fs
-          .readdirSync(pyBase, { withFileTypes: true })
-          .filter((e) => e.isDirectory() && /^Python3/i.test(e.name))
-          .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }));
-        for (const entry of pyEntries) {
-          const candidate = path.join(pyBase, entry.name, "python.exe");
+        const dirNames = sortPythonVersionDirs(
+          fs
+            .readdirSync(pyBase, { withFileTypes: true })
+            .filter((e) => e.isDirectory())
+            .map((e) => e.name)
+        );
+        for (const dirName of dirNames) {
+          const candidate = path.join(pyBase, dirName, "python.exe");
           if (fs.existsSync(candidate) && tryPython(candidate)) {
             return candidate;
           }
@@ -290,8 +192,12 @@ async function main() {
   if (target === "futu" || target === "all") {
     const host = process.env.FUTU_OPEND_HOST ?? "127.0.0.1";
     const port = Number(process.env.FUTU_OPEND_PORT ?? "11111");
-    const reachable = await ensureFutuOpenDRunning(host, port);
-    if (reachable) {
+    const reachable = await checkFutuOpenDPort(host, port);
+    if (!reachable) {
+      console.warn(
+        `[Futu] OpenD not reachable at ${host}:${port}. Open Futu OpenD and sign in, then click Refresh again.`
+      );
+    } else {
       const pythonBin = resolvePythonForFutu();
       const res = spawnSync(pythonBin, ["scripts/sync-futu.py"], {
         stdio: "inherit",

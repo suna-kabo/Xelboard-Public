@@ -1,6 +1,6 @@
 /**
  * Lightweight loopback HTTP bridge (127.0.0.1:4789) for Xelboard cloud Refresh.
- * Lets the browser Refresh button trigger local Futu OpenD launch + sync
+ * Lets the browser Refresh button pull local Futu fills when OpenD is open
  * without exposing broker credentials outside this machine.
  */
 import http from "node:http";
@@ -8,6 +8,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import {
+  buildFallbackPath,
+  formatConciseError,
+  parseFutuSyncOutput,
+  sortPythonVersionDirs,
+  type FutuSyncResult,
+} from "../src/lib/sync-bridge-utils";
 
 const execFileAsync = promisify(execFile);
 
@@ -49,19 +56,21 @@ function ensureWindowsToolPaths() {
   if (localAppData) {
     const pyBase = path.join(localAppData, "Programs", "Python");
     if (fs.existsSync(pyBase)) {
-      const pyEntries = fs
-        .readdirSync(pyBase, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && /^Python3/i.test(entry.name))
-        .sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true }));
-      for (const entry of pyEntries) {
-        const pyDir = path.join(pyBase, entry.name);
+      const pyDirs = sortPythonVersionDirs(
+        fs
+          .readdirSync(pyBase, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name)
+      );
+      for (const dirName of pyDirs) {
+        const pyDir = path.join(pyBase, dirName);
         extraDirs.push(pyDir, path.join(pyDir, "Scripts"));
       }
     }
   }
 
   if (extraDirs.length > 0) {
-    process.env.PATH = current ? `${current};${extraDirs.join(";")}` : extraDirs.join(";");
+    process.env.PATH = buildFallbackPath(current, extraDirs);
   }
 }
 
@@ -79,14 +88,9 @@ const allowedOrigins = new Set(
   ].filter((v): v is string => Boolean(v))
 );
 
-let activeSync: Promise<{ ok: boolean; synced: boolean; message: string }> | null =
-  null;
+let activeSync: Promise<FutuSyncResult> | null = null;
 
-async function runFutuSync(): Promise<{
-  ok: boolean;
-  synced: boolean;
-  message: string;
-}> {
+async function runFutuSync(): Promise<FutuSyncResult> {
   const tsxBin = path.join(
     process.cwd(),
     "node_modules",
@@ -105,53 +109,13 @@ async function runFutuSync(): Promise<{
       }
     );
 
-    const futuLines = `${stdout}\n${stderr}`
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith("[Futu]"));
-
-    const syncedLine = futuLines.find((l) => l.startsWith("[Futu] Synced Futu:"));
-    if (syncedLine) {
-      return {
-        ok: true,
-        synced: true,
-        message: syncedLine.replace(/^\[Futu\]\s*/, ""),
-      };
-    }
-
-    const stderrLines = stderr
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const diagLine =
-      futuLines.find((l) => l.startsWith("[Futu] Sync failed:")) ||
-      stderrLines.find((l) => /ModuleNotFoundError:|Error:/i.test(l)) ||
-      futuLines.find((l) => !l.includes("Python sync exited with code")) ||
-      stderrLines.find((l) => !l.startsWith("[Futu] Python sync exited")) ||
-      futuLines[futuLines.length - 1];
-
-    const message =
-      diagLine?.replace(/^\[Futu\]\s*/, "") ||
-      "Futu OpenD started — complete login in OpenD and click Refresh again.";
-    return {
-      ok: true,
-      synced: false,
-      message,
-    };
+    return parseFutuSyncOutput(stdout, stderr);
   } catch (err) {
-    const raw = err instanceof Error ? err.message : "Local Futu sync failed.";
-    const lines = raw
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const concise =
-      lines.find((l) => /^Error:/i.test(l) || /\[Futu\]/.test(l)) ||
-      lines[0] ||
-      "Local Futu sync failed.";
     return {
       ok: false,
       synced: false,
-      message: concise.slice(0, 180),
+      code: "ERROR",
+      message: formatConciseError(err),
     };
   }
 }

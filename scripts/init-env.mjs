@@ -23,7 +23,6 @@ const content = [
   "IBKR_GATEWAY_URL=https://localhost:5000/v1/api",
   "FUTU_OPEND_HOST=127.0.0.1",
   "FUTU_OPEND_PORT=11111",
-  "# FUTU_OPEND_EXE=",
   "# FUTU_START_DATE=2026-12-01",
   "",
 ].join("\n");

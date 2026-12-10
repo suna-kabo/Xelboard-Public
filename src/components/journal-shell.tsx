@@ -110,6 +110,7 @@ export function JournalShell() {
     try {
       let bridgeAvailable = false;
       let bridgeWarned = false;
+      let opendOffline = false;
       try {
         const health = await fetch("http://127.0.0.1:4789/health", {
           signal: AbortSignal.timeout(3000),
@@ -128,6 +129,7 @@ export function JournalShell() {
           const bridgeJson = (await bridgeRes.json()) as {
             ok?: boolean;
             synced?: boolean;
+            code?: string;
             message?: string;
           };
           if (bridgeJson.synced) {
@@ -135,7 +137,14 @@ export function JournalShell() {
             toast.success(bridgeJson.message ?? "Futu synced");
             return;
           }
-          if (bridgeJson.message) {
+          if (
+            bridgeJson.code === "OPEND_OFFLINE" ||
+            /OpenD not reachable|Futu OpenD is not open/i.test(
+              bridgeJson.message ?? ""
+            )
+          ) {
+            opendOffline = true;
+          } else if (bridgeJson.message) {
             bridgeWarned = true;
             toast.warning(bridgeJson.message);
           }
@@ -152,12 +161,19 @@ export function JournalShell() {
       );
       const json = (await res.json()) as {
         ok?: boolean;
+        opendOffline?: boolean;
         message?: string;
         error?: string;
       };
       await loadWorkspace();
       if (res.ok && json.ok) {
-        if (!bridgeWarned) {
+        if (opendOffline || json.opendOffline) {
+          toast.info(
+            locale === "zh"
+              ? "市場報價已更新 · 請先打開並登入 Futu OpenD，再按 Refresh 同步富途交易"
+              : "Market quotes refreshed · Open & sign in to Futu OpenD to sync Futu trades"
+          );
+        } else if (!bridgeWarned) {
           const isCloudHost =
             window.location.hostname !== "localhost" &&
             window.location.hostname !== "127.0.0.1";

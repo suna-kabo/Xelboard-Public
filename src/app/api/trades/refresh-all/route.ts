@@ -14,9 +14,10 @@ const execFileAsync = promisify(execFile);
 async function tryLocalBrokerSync(): Promise<{
   brokerSynced: boolean;
   brokerNote: string | null;
+  opendOffline: boolean;
 }> {
   if (process.env.VERCEL === "1" || process.env.NODE_ENV === "test") {
-    return { brokerSynced: false, brokerNote: null };
+    return { brokerSynced: false, brokerNote: null, opendOffline: false };
   }
 
   try {
@@ -26,7 +27,7 @@ async function tryLocalBrokerSync(): Promise<{
       ".bin",
       process.platform === "win32" ? "tsx.cmd" : "tsx"
     );
-    const { stdout } = await execFileAsync(
+    const { stdout, stderr } = await execFileAsync(
       tsxBin,
       ["scripts/sync-brokers.ts", "--broker=futu"],
       {
@@ -35,13 +36,16 @@ async function tryLocalBrokerSync(): Promise<{
         shell: process.platform === "win32",
       }
     );
-    const synced = stdout.includes("[Futu] Synced Futu:");
+    const combined = `${stdout}\n${stderr}`;
+    const synced = combined.includes("[Futu] Synced Futu:");
+    const opendOffline = /OpenD not reachable/i.test(combined);
     return {
       brokerSynced: synced,
       brokerNote: synced ? "Futu synced" : null,
+      opendOffline,
     };
   } catch {
-    return { brokerSynced: false, brokerNote: null };
+    return { brokerSynced: false, brokerNote: null, opendOffline: false };
   }
 }
 
@@ -49,8 +53,8 @@ export async function POST(request: NextRequest) {
   try {
     await ensureSchema();
     const quotesOnly = request.nextUrl.searchParams.get("mode") === "quotes";
-    const { brokerSynced } = quotesOnly
-      ? { brokerSynced: false }
+    const { brokerSynced, opendOffline } = quotesOnly
+      ? { brokerSynced: false, opendOffline: false }
       : await tryLocalBrokerSync();
 
     const db = getDb();
@@ -91,6 +95,7 @@ export async function POST(request: NextRequest) {
       ok: true,
       refreshedCount,
       brokerSynced,
+      opendOffline,
       message,
     });
   } catch {
