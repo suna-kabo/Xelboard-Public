@@ -94,7 +94,7 @@ export function TopNav({
   return (
     <>
       <header className="sticky top-0 z-30 border-b hairline-border bg-[var(--bg-canvas)]/80 backdrop-blur-md">
-        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => onSelectTab("positions")}

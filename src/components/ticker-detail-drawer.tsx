@@ -23,6 +23,7 @@ import {
   formatPct,
   formatPrice,
   formatTradeR,
+  getPnlColorClass,
 } from "@/lib/format";
 
 const GRADE_OPTIONS = ["A+", "A", "B", "C", "F"] as const;
@@ -316,57 +317,60 @@ export function TickerDetailDrawer({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 360, damping: 30 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-[95vw] max-w-6xl h-[90vh] bg-[var(--bg-surface)] border hairline-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            className="w-[95vw] max-w-[1240px] h-[92vh] bg-[var(--bg-surface)] border hairline-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
-            <div className="bg-[var(--bg-surface)] border-b hairline-border px-5 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
-                <div className="inline-flex items-center rounded-lg border hairline-border overflow-hidden">
+            <div className="bg-[var(--bg-surface)] border-b hairline-border px-6 py-4 flex items-center justify-between gap-4 shrink-0">
+              <div className="flex items-center gap-3 flex-wrap">
+                <div
+                  className="inline-flex items-center rounded-lg border hairline-border overflow-hidden"
+                  title="← / →"
+                >
                   <button
                     type="button"
                     disabled={!hasPrev}
                     onClick={onPrevTrade}
-                    title={t.detail.prevTrade}
+                    title={`${t.detail.prevTrade} (←)`}
                     aria-label={t.detail.prevTrade}
-                    className="p-1.5 hover:bg-[var(--bg-elevated)] disabled:opacity-30 transition"
+                    className="p-2 hover:bg-[var(--bg-elevated)] disabled:opacity-30 transition"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="text-xs sm:text-sm font-semibold font-mono-num px-2.5 py-0.5 bg-[var(--bg-elevated)] text-[var(--ink-secondary)]">
+                  <span className="text-xs sm:text-sm font-semibold font-mono-num px-3 py-1 bg-[var(--bg-elevated)] text-[var(--ink-secondary)]">
                     #{trade.tradeNumber}
                   </span>
                   <button
                     type="button"
                     disabled={!hasNext}
                     onClick={onNextTrade}
-                    title={t.detail.nextTrade}
+                    title={`${t.detail.nextTrade} (→)`}
                     aria-label={t.detail.nextTrade}
-                    className="p-1.5 hover:bg-[var(--bg-elevated)] disabled:opacity-30 transition"
+                    className="p-2 hover:bg-[var(--bg-elevated)] disabled:opacity-30 transition"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
 
-                <h2 className="text-xl sm:text-2xl font-bold font-mono-num">
+                <h2 className="text-2xl font-bold font-mono-num">
                   {trade.ticker}
                 </h2>
                 <DirectionBadge direction={trade.direction} />
                 <ExitStatusBadge status={trade.metrics.exitStatus} />
-                <span className="text-xs px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border hairline-border">
+                <span className="text-xs px-2.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--ink-secondary)] border hairline-border">
                   {trade.broker}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 {saveState === "saving" && (
                   <span className="hidden sm:inline-flex items-center gap-1 text-xs text-[var(--ink-secondary)]">
-                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     {t.detail.autoSaving}
                   </span>
                 )}
                 {saveState === "saved" && (
                   <span className="hidden sm:inline-flex items-center gap-1 text-xs text-[var(--signal-bull)]">
-                    <Check className="w-3 h-3" />
+                    <Check className="w-3.5 h-3.5" />
                     {t.detail.saved}
                   </span>
                 )}
@@ -377,7 +381,7 @@ export function TickerDetailDrawer({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-md surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm rounded-md surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition"
                 >
                   <span className="hidden sm:inline">{t.detail.openChart}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -388,7 +392,7 @@ export function TickerDetailDrawer({
                   onClick={handleRefreshTelemetry}
                   disabled={refreshing}
                   title={t.actions.refreshTelemetry}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md surface-elevated hover:opacity-80 active:scale-[0.98] transition disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm rounded-md surface-elevated hover:opacity-80 active:scale-[0.98] transition disabled:opacity-60"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -399,7 +403,7 @@ export function TickerDetailDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label={t.actions.close}
-                  className="p-1.5 rounded-md hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition"
+                  className="p-2 rounded-md hover:bg-[var(--bg-elevated)] active:scale-[0.98] transition"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -407,7 +411,7 @@ export function TickerDetailDrawer({
             </div>
 
             {/* Segmented Modal Tabs */}
-            <div className="px-5 sm:px-6 py-2 border-b hairline-border bg-[var(--bg-elevated)]/40 shrink-0">
+            <div className="px-6 py-2.5 border-b hairline-border bg-[var(--bg-elevated)]/40 shrink-0">
               <div className="inline-flex items-center p-1 rounded-lg surface-elevated">
                 {(
                   [
@@ -449,16 +453,17 @@ export function TickerDetailDrawer({
             <div className="p-5 sm:p-6 overflow-y-auto flex-1 flex flex-col">
               {modalTab === "overview" && (
                 <form
+                  id="trade-detail-form"
                   onSubmit={handleSave}
                   className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1"
                 >
                   {/* Left Workbench: KPIs, R-Targets, Telemetry, Stops, Strategy/Grade */}
                   <div className="lg:col-span-7 space-y-5">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-px rounded-xl overflow-hidden border hairline-border bg-[var(--border-hairline)]">
-                      <div className="bg-[var(--bg-surface)] p-3.5">
+                      <div className="bg-[var(--bg-surface)] p-3.5 sm:p-4">
                         <div className="text-xs text-[var(--ink-secondary)]">RR</div>
                         <div
-                          className={`mt-1 text-xl font-semibold font-mono-num ${
+                          className={`mt-1 text-lg sm:text-xl font-semibold font-mono-num whitespace-nowrap ${
                             (trade.metrics.rr ?? 0) > 0
                               ? "text-[var(--signal-bull)]"
                               : (trade.metrics.rr ?? 0) < 0
@@ -469,25 +474,29 @@ export function TickerDetailDrawer({
                           {formatTradeR(trade)}
                         </div>
                       </div>
-                      <div className="bg-[var(--bg-surface)] p-3.5">
+                      <div className="bg-[var(--bg-surface)] p-3.5 sm:p-4">
                         <div className="text-xs text-[var(--ink-secondary)]">P&L</div>
-                        <div className="mt-1 text-xl font-semibold font-mono-num">
+                        <div
+                          className={`mt-1 text-lg sm:text-xl font-semibold font-mono-num whitespace-nowrap ${getPnlColorClass(
+                            trade.metrics.pnlDollar
+                          )}`}
+                        >
                           {money(trade.metrics.pnlDollar, true)}
                         </div>
                       </div>
-                      <div className="bg-[var(--bg-surface)] p-3.5">
+                      <div className="bg-[var(--bg-surface)] p-3.5 sm:p-4">
                         <div className="text-xs text-[var(--ink-secondary)]">
                           {t.detail.stopAdr}
                         </div>
-                        <div className="mt-1 text-xl font-semibold font-mono-num">
+                        <div className="mt-1 text-lg sm:text-xl font-semibold font-mono-num whitespace-nowrap">
                           {formatPct(trade.metrics.stopLossAdrPct, 0)}
                         </div>
                       </div>
-                      <div className="bg-[var(--bg-surface)] p-3.5">
+                      <div className="bg-[var(--bg-surface)] p-3.5 sm:p-4">
                         <div className="text-xs text-[var(--ink-secondary)]">
                           {t.detail.holdDays}
                         </div>
-                        <div className="mt-1 text-xl font-semibold font-mono-num">
+                        <div className="mt-1 text-lg sm:text-xl font-semibold font-mono-num whitespace-nowrap">
                           {trade.metrics.holdDays}
                           {t.columns.daysUnit}
                         </div>
@@ -495,15 +504,15 @@ export function TickerDetailDrawer({
                     </div>
 
                     {rTargets.length > 0 && (
-                      <section className="space-y-2">
+                      <section className="space-y-2.5">
                         <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
                           {t.detail.rTargets}
                         </h3>
-                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 font-mono-num">
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 font-mono-num">
                           {rTargets.map((item) => (
                             <div
                               key={item.mult}
-                              className={`rounded-lg px-2.5 py-2 border text-center ${
+                              className={`rounded-lg px-2.5 py-2.5 border text-center ${
                                 item.mult < 0
                                   ? "border-[var(--signal-bear)]/30 bg-[var(--signal-bear)]/5"
                                   : item.reached && item.mult > 0
@@ -511,10 +520,10 @@ export function TickerDetailDrawer({
                                   : "hairline-border bg-[var(--bg-elevated)]/60"
                               }`}
                             >
-                              <div className="text-[10px] text-[var(--ink-secondary)]">
+                              <div className="text-[11px] text-[var(--ink-secondary)]">
                                 {item.mult > 0 ? `+${item.mult}R` : `${item.mult}R`}
                               </div>
-                              <div className="text-xs font-semibold mt-0.5">
+                              <div className="text-xs sm:text-sm font-semibold mt-0.5">
                                 {formatPrice(item.price)}
                               </div>
                             </div>
@@ -523,13 +532,13 @@ export function TickerDetailDrawer({
                       </section>
                     )}
 
-                    <section className="space-y-2">
+                    <section className="space-y-2.5">
                       <h3 className="text-xs font-medium text-[var(--ink-secondary)]">
                         {t.detail.telemetry}
                       </h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 surface-elevated rounded-xl p-4 text-xs sm:text-sm font-mono-num">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 surface-elevated rounded-xl p-4 sm:p-5 text-xs sm:text-sm font-mono-num">
                         <div>
-                          <span className="text-xs text-[var(--ink-secondary)] block mb-0.5">
+                          <span className="text-xs text-[var(--ink-secondary)] block mb-1">
                             {t.detail.entryExit}
                           </span>
                           <span>
@@ -537,13 +546,13 @@ export function TickerDetailDrawer({
                           </span>
                         </div>
                         <div>
-                          <span className="text-xs text-[var(--ink-secondary)] block mb-0.5">
+                          <span className="text-xs text-[var(--ink-secondary)] block mb-1">
                             {t.detail.current}
                           </span>
                           <span>{formatPrice(trade.currentPrice)}</span>
                         </div>
                         <div>
-                          <span className="text-xs text-[var(--ink-secondary)] block mb-0.5">
+                          <span className="text-xs text-[var(--ink-secondary)] block mb-1">
                             {t.detail.posSize}
                           </span>
                           <span>
@@ -553,7 +562,7 @@ export function TickerDetailDrawer({
                           </span>
                         </div>
                         <div>
-                          <span className="text-xs text-[var(--ink-secondary)] block mb-0.5">
+                          <span className="text-xs text-[var(--ink-secondary)] block mb-1">
                             {t.detail.riskPct} / {t.detail.openHeat}
                           </span>
                           <span>
@@ -562,7 +571,7 @@ export function TickerDetailDrawer({
                           </span>
                         </div>
                         <div>
-                          <span className="text-xs text-[var(--ink-secondary)] block mb-0.5">
+                          <span className="text-xs text-[var(--ink-secondary)] block mb-1">
                             {t.detail.entryAdr} / {t.detail.currentAdr}
                           </span>
                           <span>
@@ -573,9 +582,9 @@ export function TickerDetailDrawer({
                       </div>
                     </section>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
-                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
                           {t.detail.stopLoss}
                         </label>
                         <input
@@ -587,11 +596,11 @@ export function TickerDetailDrawer({
                             setStopLossPrice(e.target.value);
                           }}
                           placeholder="—"
-                          className="w-full px-3 py-2 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                          className="w-full px-3.5 py-2.5 text-sm sm:text-base font-mono-num rounded-lg bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
                           {t.detail.initialStop}
                         </label>
                         <input
@@ -603,11 +612,11 @@ export function TickerDetailDrawer({
                             setInitialStopLossPrice(e.target.value);
                           }}
                           placeholder="—"
-                          className="w-full px-3 py-2 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                          className="w-full px-3.5 py-2.5 text-sm sm:text-base font-mono-num rounded-lg bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-[var(--ink-secondary)] mb-1">
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
                           {t.detail.entryEquity}
                         </label>
                         <input
@@ -619,12 +628,12 @@ export function TickerDetailDrawer({
                             setEntryAccountEquity(e.target.value);
                           }}
                           placeholder="—"
-                          className="w-full px-3 py-2 text-sm font-mono-num rounded-md bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
+                          className="w-full px-3.5 py-2.5 text-sm sm:text-base font-mono-num rounded-lg bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)]"
                         />
                       </div>
                     </div>
 
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       <div>
                         <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
                           {t.detail.strategy}
@@ -668,20 +677,20 @@ export function TickerDetailDrawer({
                     </div>
                   </div>
 
-                  {/* Right Workbench: Thesis, Notes & Actions */}
-                  <div className="lg:col-span-5 flex flex-col gap-4">
+                  {/* Right Workbench: Thesis & Notes */}
+                  <div className="lg:col-span-5 flex flex-col gap-5">
                     <div className="flex-1 flex flex-col">
                       <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
                         {t.detail.thesis}
                       </label>
                       <textarea
-                        rows={6}
+                        rows={5}
                         value={entryThesis}
                         onChange={(e) => {
                           markDirty();
                           setEntryThesis(e.target.value);
                         }}
-                        className="w-full flex-1 px-3.5 py-2.5 text-sm sm:text-base rounded-lg bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)] resize-y"
+                        className="w-full flex-1 px-4 py-3 text-sm sm:text-base leading-relaxed rounded-xl bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)] resize-y"
                       />
                     </div>
 
@@ -690,39 +699,14 @@ export function TickerDetailDrawer({
                         {t.detail.notes}
                       </label>
                       <textarea
-                        rows={6}
+                        rows={5}
                         value={disciplineNotes}
                         onChange={(e) => {
                           markDirty();
                           setDisciplineNotes(e.target.value);
                         }}
-                        className="w-full flex-1 px-3.5 py-2.5 text-sm sm:text-base rounded-lg bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)] resize-y"
+                        className="w-full flex-1 px-4 py-3 text-sm sm:text-base leading-relaxed rounded-xl bg-[var(--bg-canvas)] border hairline-border focus:outline-none focus:border-[var(--ink-primary)] resize-y"
                       />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 pt-2 border-t hairline-border">
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        disabled={deleting}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm rounded-md border border-[var(--signal-bear)]/40 text-[var(--signal-bear)] hover:bg-[var(--signal-bear)]/10 active:scale-[0.98] transition"
-                      >
-                        {deleting ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
-                        <span>{t.actions.deleteTrade}</span>
-                      </button>
-
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
-                      >
-                        {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                        <span>{saving ? t.actions.saving : t.actions.saveChanges}</span>
-                      </button>
                     </div>
                   </div>
                 </form>
@@ -881,6 +865,53 @@ export function TickerDetailDrawer({
                 </section>
               )}
             </div>
+
+            {modalTab === "overview" && (
+              <div className="px-6 py-3.5 border-t hairline-border bg-[var(--bg-surface)] flex items-center justify-between gap-4 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm rounded-md border border-[var(--signal-bear)]/40 text-[var(--signal-bear)] hover:bg-[var(--signal-bear)]/10 active:scale-[0.98] transition"
+                >
+                  {deleting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
+                  <span>{t.actions.deleteTrade}</span>
+                </button>
+
+                <div className="hidden md:flex items-center gap-3 text-xs text-[var(--ink-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <kbd className="font-mono-num px-1.5 py-0.5 rounded surface-elevated border hairline-border text-[11px]">
+                      ←
+                    </kbd>
+                    <kbd className="font-mono-num px-1.5 py-0.5 rounded surface-elevated border hairline-border text-[11px]">
+                      →
+                    </kbd>
+                    <span>{t.actions.shortcutReview}</span>
+                  </span>
+                  <span className="opacity-40">·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <kbd className="font-mono-num px-1.5 py-0.5 rounded surface-elevated border hairline-border text-[11px]">
+                      Esc
+                    </kbd>
+                    <span>{t.actions.shortcutClose}</span>
+                  </span>
+                </div>
+
+                <button
+                  type="submit"
+                  form="trade-detail-form"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs sm:text-sm font-medium rounded-md bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{saving ? t.actions.saving : t.actions.saveChanges}</span>
+                </button>
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}

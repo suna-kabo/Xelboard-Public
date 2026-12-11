@@ -47,8 +47,8 @@ function BreakdownCard({
   const { t, money } = useAppPrefs();
 
   return (
-    <section className="surface-panel rounded-2xl overflow-hidden">
-      <div className="px-4 py-3 border-b hairline-border flex items-center justify-between gap-2">
+    <section className="surface-panel rounded-2xl overflow-hidden h-full flex flex-col">
+      <div className="h-[52px] px-4 border-b hairline-border flex items-center justify-between gap-2 shrink-0">
         <span className="text-sm font-semibold">{title}</span>
         {headerRight}
       </div>
@@ -57,7 +57,7 @@ function BreakdownCard({
           {t.analytics.noClosedHint}
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto flex-1">
           <table className="w-full text-left text-xs font-mono-num">
             <thead>
               <tr className="border-b hairline-border text-[var(--ink-secondary)]">
