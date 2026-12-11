@@ -15,6 +15,7 @@ export type ExitStatus =
   | "No Stop"
   | "Stop Breached"
   | "Initial Risk"
+  | "Reduced Risk"
   | "Ready to Trim"
   | "Breakeven"
   | "Trail Active"
@@ -260,6 +261,13 @@ export function computeTradeMetrics(
         ? trailEmaValue >= trade.entryPrice
         : trailEmaValue <= trade.entryPrice);
 
+    const isReducedRisk =
+      activeStop != null &&
+      trade.initialStopLossPrice != null &&
+      (isLong
+        ? activeStop > trade.initialStopLossPrice + 0.0001
+        : activeStop < trade.initialStopLossPrice - 0.0001);
+
     if (activeStop == null) {
       exitStatus = "No Stop";
     } else if (isStopBreached) {
@@ -270,6 +278,8 @@ export function computeTradeMetrics(
       exitStatus = "Breakeven";
     } else if (rr != null && rr >= settings.firstTrimR) {
       exitStatus = "Ready to Trim";
+    } else if (isReducedRisk) {
+      exitStatus = "Reduced Risk";
     } else {
       exitStatus = "Initial Risk";
     }
@@ -404,6 +414,14 @@ export interface EquityCurvePoint {
   ticker: string;
   tradePnl: number;
   cumulativePnl: number;
+  tradeR: number | null;
+  cumulativeR: number;
+}
+
+export interface DailyPnlPoint {
+  date: string;
+  pnl: number;
+  count: number;
 }
 
 export interface DetailedAnalytics {
@@ -412,16 +430,21 @@ export interface DetailedAnalytics {
   openCount: number;
   winCount: number;
   lossCount: number;
+  beCount: number;
   expectancyR: number | null;
   winRate: number | null;
   profitFactor: number | null;
   avgWinR: number | null;
   avgLossR: number | null;
+  avgWinPct: number | null;
+  avgLossPct: number | null;
   avgWinDollar: number | null;
   avgLossDollar: number | null;
   totalPnl: number;
   totalRealizedPnl: number;
   totalUnrealizedPnl: number;
+  maxDrawdownDollar: number;
+  maxDrawdownPct: number | null;
   largestWinDollar: number | null;
   largestLossDollar: number | null;
   avgPositionSizePct: number | null;
@@ -437,6 +460,23 @@ export interface DetailedAnalytics {
   maxLossStreak: number;
   rDistribution: Array<{ bucket: string; count: number }>;
   equityCurve: EquityCurvePoint[];
+  dailyPnl: DailyPnlPoint[];
+  stopAdrComparison: {
+    tight: AnalyticsGroupRow | null;
+    wide: AnalyticsGroupRow | null;
+  };
+}
+
+export function isBreakevenTrade(trade: {
+  status: string;
+  realizedPnl: number;
+  metrics: { rr: number | null; pnlPct: number | null };
+}): boolean {
+  if (trade.status !== "CLOSED") return false;
+  const { rr, pnlPct } = trade.metrics;
+  if (rr != null) return Math.abs(rr) <= 0.15;
+  if (pnlPct != null && Math.abs(pnlPct) <= 1.0) return true;
+  return trade.realizedPnl === 0;
 }
 
 function mean(values: Array<number | null | undefined>): number | null {
@@ -476,13 +516,18 @@ export function computeDetailedAnalytics(
     .map((t) => ({ trade: t, pnl: getTradePnl(t) }))
     .filter((item): item is { trade: AnalyticsTradeLike; pnl: number } => item.pnl != null);
 
-  const winners = pnls.filter((p) => p.pnl > 0);
-  const losers = pnls.filter((p) => p.pnl < 0);
+  const beItems = pnls.filter((p) => isBreakevenTrade(p.trade));
+  const nonBeItems = pnls.filter((p) => !isBreakevenTrade(p.trade));
+  const winners = nonBeItems.filter((p) => p.pnl > 0);
+  const losers = nonBeItems.filter((p) => p.pnl < 0);
 
-  const winRate = pnls.length > 0 ? (winners.length / pnls.length) * 100 : null;
-  const expectancyR = mean(perfSet.map((t) => t.metrics.rr));
+  const winRate =
+    nonBeItems.length > 0 ? (winners.length / nonBeItems.length) * 100 : null;
+  const expectancyR = mean(nonBeItems.map((p) => p.trade.metrics.rr));
   const avgWinR = mean(winners.map((w) => w.trade.metrics.rr));
   const avgLossR = mean(losers.map((l) => l.trade.metrics.rr));
+  const avgWinPct = mean(winners.map((w) => w.trade.metrics.pnlPct));
+  const avgLossPct = mean(losers.map((l) => l.trade.metrics.pnlPct));
   const avgWinDollar = mean(winners.map((w) => w.pnl));
   const avgLossDollar = mean(losers.map((l) => l.pnl));
 
@@ -524,36 +569,63 @@ export function computeDetailedAnalytics(
   let maxWinStreak = 0;
   let maxLossStreak = 0;
   let runningPnl = 0;
+  let runningR = 0;
+  let peakPnl = 0;
+  let maxDrawdownDollar = 0;
+  let maxDrawdownPct: number | null = null;
   const equityCurve: EquityCurvePoint[] = [];
+  const dailyMap = new Map<string, { pnl: number; count: number }>();
 
   for (const item of orderedPerf) {
-    if (item.pnl > 0) {
-      curWin += 1;
-      curLoss = 0;
-      if (curWin > maxWinStreak) maxWinStreak = curWin;
-    } else if (item.pnl < 0) {
-      curLoss += 1;
-      curWin = 0;
-      if (curLoss > maxLossStreak) maxLossStreak = curLoss;
-    } else {
-      curWin = 0;
-      curLoss = 0;
+    if (!isBreakevenTrade(item.trade)) {
+      if (item.pnl > 0) {
+        curWin += 1;
+        curLoss = 0;
+        if (curWin > maxWinStreak) maxWinStreak = curWin;
+      } else if (item.pnl < 0) {
+        curLoss += 1;
+        curWin = 0;
+        if (curLoss > maxLossStreak) maxLossStreak = curLoss;
+      }
     }
 
     runningPnl += item.pnl;
+    if (runningPnl > peakPnl) peakPnl = runningPnl;
+    const dd = runningPnl - peakPnl;
+    if (dd < maxDrawdownDollar) {
+      maxDrawdownDollar = dd;
+      maxDrawdownPct = peakPnl > 0 ? (dd / peakPnl) * 100 : null;
+    }
+
+    const tradeR = item.trade.metrics.rr;
+    if (tradeR != null && Number.isFinite(tradeR)) {
+      runningR += tradeR;
+    }
+
     const rawDate = item.trade.exitDate ?? item.trade.entryDate;
     const dateIso = new Date(toTimestamp(rawDate)).toISOString().slice(0, 10);
+    const dayCur = dailyMap.get(dateIso) ?? { pnl: 0, count: 0 };
+    dayCur.pnl += item.pnl;
+    dayCur.count += 1;
+    dailyMap.set(dateIso, dayCur);
+
     equityCurve.push({
       label: `${item.trade.ticker} (${dateIso.slice(5)})`,
       date: dateIso,
       ticker: item.trade.ticker,
       tradePnl: item.pnl,
       cumulativePnl: runningPnl,
+      tradeR,
+      cumulativeR: runningR,
     });
   }
 
-  const perfRs = perfSet
-    .map((t) => t.metrics.rr)
+  const dailyPnl: DailyPnlPoint[] = [...dailyMap.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, val]) => ({ date, pnl: val.pnl, count: val.count }));
+
+  const perfRs = nonBeItems
+    .map((p) => p.trade.metrics.rr)
     .filter((r): r is number => r != null);
 
   const rDistribution = R_BUCKETS.map((b) => ({
@@ -561,22 +633,33 @@ export function computeDetailedAnalytics(
     count: perfRs.filter(b.match).length,
   }));
 
+  const stopAdrGroups = aggregateAnalyticsGroup(
+    nonBeItems.map((p) => p.trade).filter((t) => t.metrics.stopLossAdrPct != null),
+    (t) => [(t.metrics.stopLossAdrPct ?? 0) <= 70 ? "TIGHT" : "WIDE"],
+    false
+  );
+
   return {
     tradeCount: trades.length,
     closedCount: closed.length,
     openCount: open.length,
     winCount: winners.length,
     lossCount: losers.length,
+    beCount: beItems.length,
     expectancyR,
     winRate,
     profitFactor,
     avgWinR,
     avgLossR,
+    avgWinPct,
+    avgLossPct,
     avgWinDollar,
     avgLossDollar,
     totalPnl,
     totalRealizedPnl,
     totalUnrealizedPnl,
+    maxDrawdownDollar,
+    maxDrawdownPct,
     largestWinDollar,
     largestLossDollar,
     avgPositionSizePct,
@@ -592,6 +675,11 @@ export function computeDetailedAnalytics(
     maxLossStreak,
     rDistribution,
     equityCurve,
+    dailyPnl,
+    stopAdrComparison: {
+      tight: stopAdrGroups.find((g) => g.key === "TIGHT") ?? null,
+      wide: stopAdrGroups.find((g) => g.key === "WIDE") ?? null,
+    },
   };
 }
 

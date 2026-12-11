@@ -2,11 +2,12 @@
 
 import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, ArrowUpDown, Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Plus, Search } from "lucide-react";
 import type { EnrichedTradeDto } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
 import {
+  formatDateShort,
   formatPct,
   formatPrice,
   formatTradeR,
@@ -89,9 +90,18 @@ export function JournalView({
   const { t, money } = useAppPrefs();
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "CLOSED">("ALL");
   const [directionFilter, setDirectionFilter] = useState<"ALL" | "LONG" | "SHORT">("ALL");
+  const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<JournalSortKey>("number");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+
+  const reviewCount = useMemo(
+    () =>
+      trades.filter(
+        (tr) => !tr.executionGrade || tr.entryStrategy === "Unspecified"
+      ).length,
+    [trades]
+  );
 
   const handleColumnSort = (key: JournalSortKey) => {
     if (sortBy === key) {
@@ -107,6 +117,13 @@ export function JournalView({
     const filtered = trades.filter((tr) => {
       if (statusFilter !== "ALL" && tr.status !== statusFilter) return false;
       if (directionFilter !== "ALL" && tr.direction !== directionFilter) return false;
+      if (
+        needsReviewOnly &&
+        tr.executionGrade != null &&
+        tr.entryStrategy !== "Unspecified"
+      ) {
+        return false;
+      }
       if (
         q &&
         !tr.ticker.toLowerCase().includes(q) &&
@@ -132,7 +149,68 @@ export function JournalView({
       }
       return a.tradeNumber - b.tradeNumber;
     });
-  }, [trades, statusFilter, directionFilter, query, sortBy, sortDir]);
+  }, [trades, statusFilter, directionFilter, needsReviewOnly, query, sortBy, sortDir]);
+
+  const handleExportCsv = () => {
+    const escapeCell = (val: unknown): string => {
+      const str = val == null ? "" : String(val);
+      return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const headers = [
+      "Trade#",
+      "EntryDate",
+      "ExitDate",
+      "Ticker",
+      "Direction",
+      "Broker",
+      "Strategy",
+      "EntryPrice",
+      "ExitOrCurrentPrice",
+      "StopLoss",
+      "InitialStop",
+      "EntryEquity",
+      "Shares",
+      "PositionSizePct",
+      "InitialRiskPct",
+      "StopAdrPct",
+      "RR",
+      "PnL_USD",
+      "PnL_Pct",
+      "Grade",
+      "Status",
+    ];
+    const rows = sorted.map((tr) => [
+      tr.tradeNumber,
+      formatDateShort(tr.entryDate),
+      tr.exitDate ? formatDateShort(tr.exitDate) : "",
+      tr.ticker,
+      tr.direction,
+      tr.broker,
+      tr.entryStrategy,
+      tr.entryPrice,
+      tr.status === "CLOSED" ? (tr.exitPrice ?? "") : (tr.currentPrice ?? ""),
+      tr.stopLossPrice ?? "",
+      tr.initialStopLossPrice ?? "",
+      tr.entryAccountEquity ?? "",
+      tr.status === "OPEN" ? tr.openShares : tr.totalEntryShares,
+      tr.metrics.positionSizePct != null ? tr.metrics.positionSizePct.toFixed(2) : "",
+      tr.metrics.riskPct != null ? tr.metrics.riskPct.toFixed(2) : "",
+      tr.metrics.stopLossAdrPct != null ? tr.metrics.stopLossAdrPct.toFixed(1) : "",
+      formatTradeR(tr),
+      tr.metrics.pnlDollar != null ? tr.metrics.pnlDollar.toFixed(2) : "",
+      tr.metrics.pnlPct != null ? tr.metrics.pnlPct.toFixed(2) : "",
+      tr.executionGrade ?? "",
+      tr.metrics.exitStatus,
+    ]);
+    const csv = [headers, ...rows].map((r) => r.map(escapeCell).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `xelboard-journal-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const sortOptions: Array<{ key: JournalSortKey; label: string }> = [
     { key: "number", label: t.journal.sortNumber },
@@ -199,6 +277,23 @@ export function JournalView({
             ))}
           </div>
 
+          <button
+            type="button"
+            onClick={() => setNeedsReviewOnly((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition ${
+              needsReviewOnly
+                ? "surface-panel border-[var(--ink-primary)] font-medium text-[var(--ink-primary)]"
+                : "surface-elevated hairline-border text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            }`}
+          >
+            <span>{t.journal.needsReview}</span>
+            {reviewCount > 0 && (
+              <span className="font-mono-num text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+                {reviewCount}
+              </span>
+            )}
+          </button>
+
           <div className="inline-flex items-center gap-1 rounded-full surface-elevated p-1 text-xs">
             <span className="pl-2 text-[var(--ink-secondary)]">
               {t.journal.sortBy}:
@@ -245,6 +340,17 @@ export function JournalView({
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-full surface-panel focus:outline-none focus:border-[var(--ink-primary)]"
             />
           </div>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={sorted.length === 0}
+            title={t.journal.exportCsv}
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full surface-panel text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] active:scale-[0.98] transition disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{t.journal.exportCsv}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenNewTrade}

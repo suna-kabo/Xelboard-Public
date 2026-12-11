@@ -44,13 +44,14 @@
 
 ## Features
 
-- **Positions Dashboard** — Account value, open unrealized P&amp;L, `1D / 1M / All` realized P&amp;L, open heat %, and portfolio allocation bar.
-- **Round-Trip Journal** — Permanent chronological `#N` trade IDs, automatic `0 -> N -> 0` scale-in/scale-out grouping, custom strategy picker, and scroll memory.
-- **Stop-Loss History** — Locks `Initial 1R Stop` while tracking live trailing stops, displaying `Orig $...` whenever a stop moves.
-- **Analytics Engine** — Presets, month selector, and custom date ranges across `Cumulative P&L`, `R-Multiple Distribution`, sizing metrics, and 2x2 breakdown tables.
-- **Auto Quote Refresh** — Silent 1-minute quote updates while open trades exist, plus 1-click manual refresh.
-- **Local-First Broker Sync** — Pulls Futu OpenD fills, active stop orders, nominal prices, and USD equity directly from your PC (zero cloud broker credentials).
-- **Multi-Currency & Bilingual** — Instant `USD / HKD`, `EN / 繁中`, Light / Dark themes, `Cmd/Ctrl+K` palette, and PWA support.
+- **Positions Dashboard** — Account value, open unrealized P&amp;L, `1D / 1M / All` realized P&amp;L, open heat %, sortable holdings table, and `100% Cash` state when flat.
+- **Round-Trip Journal** — Earliest-to-latest `#N` trade IDs, automatic `0 -> N -> 0` fill grouping, `Needs Review` queue, full-column sorting, and 1-click CSV export.
+- **2-Column Review Workbench** — `← / →` keyboard trade stepping, auto-saving Thesis &amp; Notes, R-Multiple Target Price Map (`-1R` to `+5R`), `TradingView` deep-link, and editable `Entry Equity`.
+- **Smart Stop-Loss &amp; 9 EMA Status** — Backfills cancelled/filled Futu stops, separates `Initial Risk` vs. `Reduced Risk` vs. `Breakeven` vs. `9 EMA Trail Active`, and displays `BE` on scratch exits.
+- **Pre-Trade Position Sizer** — Built-in `0.5% / 1% / 1.5% / 2%` portfolio risk calculator inside `Log Trade`.
+- **Deep Analytics** — `Winners vs Losers` comparison (ignoring `BE`), interactive `$ / R` Equity Curve with Max Drawdown, P&amp;L Calendar Heatmap, `Stop / ADR` tight-vs-wide edge insight, and strategy/date filters.
+- **Local-First Broker Sync** — Silent Windows background bridge pulls Futu OpenD fills, historical stops, nominal prices, and USD equity in 1 click from cloud or local.
+- **Responsive &amp; Bilingual** — Mobile native bottom tab bar, consolidated Preferences popover, `USD / HKD`, `EN / 繁中`, Light / Dark themes, `Cmd/Ctrl+K` palette, and PWA support.
 
 ---
 

@@ -55,7 +55,7 @@ function makeTrade(overrides: Partial<TradeRow> = {}): TradeRow {
 
 const defaultSettings = {
   accountEquity: 100000,
-  trailEma: "10",
+  trailEma: "9",
   firstTrimR: 3,
 };
 
@@ -116,16 +116,39 @@ describe("computeTradeMetrics", () => {
     expect(metrics.exitStatus).toBe("Ready to Trim");
   });
 
-  it("drops openRiskPct to 0 and activates Trail Active once stop is moved to breakeven and trail EMA > entry", () => {
+  it("drops openRiskPct to 0 and activates Trail Active once stop is moved to breakeven and 9 EMA > entry", () => {
     const trade = makeTrade({
       stopLossPrice: 100,
       initialStopLossPrice: 96,
-      ema10: 105,
+      ema9: 105,
     });
     const metrics = computeTradeMetrics(trade, defaultSettings);
     expect(metrics.openRiskPct).toBe(0);
     expect(metrics.rr).toBeCloseTo(3.0, 4);
     expect(metrics.exitStatus).toBe("Trail Active");
+  });
+
+  it("marks open trades as Reduced Risk when stop is tightened above Initial 1R Stop but still below entry", () => {
+    const longTightened = makeTrade({
+      entryPrice: 100,
+      currentPrice: 106, // +1.5R (below 3R firstTrimR)
+      initialStopLossPrice: 96,
+      stopLossPrice: 98,
+    });
+    expect(computeTradeMetrics(longTightened, defaultSettings).exitStatus).toBe(
+      "Reduced Risk"
+    );
+
+    const shortTightened = makeTrade({
+      direction: "SHORT",
+      entryPrice: 100,
+      currentPrice: 94, // +1.5R
+      initialStopLossPrice: 104,
+      stopLossPrice: 102,
+    });
+    expect(computeTradeMetrics(shortTightened, defaultSettings).exitStatus).toBe(
+      "Reduced Risk"
+    );
   });
 
   it("computes SHORT direction metrics accurately", () => {
@@ -416,5 +439,75 @@ describe("computePortfolioSummary", () => {
         metrics: { rr: 0.12, pnlPct: 0.48 },
       })
     ).toBe("+0.12R");
+  });
+
+  it("excludes BE trades from Win Rate / Avg Win & Loss % / Streaks while preserving total PnL, drawdown, daily PnL, and Stop/ADR edge", () => {
+    const win = makeTrade({
+      id: "e1",
+      ticker: "NVDA",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 112,
+      totalEntryShares: 100,
+      stopLossPrice: 98, // 2% stop on 4% ADR -> 50% ADR (Tight)
+      initialStopLossPrice: 98,
+      entryAdrPct: 4.0,
+      realizedPnl: 1200,
+      entryDate: new Date("2026-12-01T14:30:00Z"),
+      exitDate: new Date("2026-12-05T14:30:00Z"), // 4d
+    });
+    const loss = makeTrade({
+      id: "e2",
+      ticker: "TSLA",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 96,
+      totalEntryShares: 100,
+      stopLossPrice: 96, // 4% stop on 4% ADR -> 100% ADR (Wide)
+      initialStopLossPrice: 96,
+      entryAdrPct: 4.0,
+      realizedPnl: -400,
+      entryDate: new Date("2026-12-02T14:30:00Z"),
+      exitDate: new Date("2026-12-06T14:30:00Z"), // 4d
+    });
+    const beTrade = makeTrade({
+      id: "e3",
+      ticker: "NBIS",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 100.4,
+      totalEntryShares: 100,
+      stopLossPrice: 96,
+      initialStopLossPrice: 96,
+      entryAdrPct: 4.0,
+      realizedPnl: 40, // +0.10R -> BE
+      entryDate: new Date("2026-12-03T14:30:00Z"),
+      exitDate: new Date("2026-12-07T14:30:00Z"),
+    });
+
+    const enriched = [win, loss, beTrade].map((t) => ({
+      ...t,
+      metrics: computeTradeMetrics(t, defaultSettings),
+    }));
+
+    const detailed = computeDetailedAnalytics(enriched);
+    expect(detailed.winCount).toBe(1);
+    expect(detailed.lossCount).toBe(1);
+    expect(detailed.beCount).toBe(1);
+    expect(detailed.winRate).toBeCloseTo(50, 4); // BE excluded (1 / 2 = 50%)
+    expect(detailed.avgWinPct).toBeCloseTo(12, 4);
+    expect(detailed.avgLossPct).toBeCloseTo(-4, 4);
+    expect(detailed.avgWinR).toBeCloseTo(6, 4);
+    expect(detailed.avgLossR).toBeCloseTo(-1, 4);
+    expect(detailed.totalPnl).toBeCloseTo(840, 4); // Total PnL still includes all trades
+    expect(detailed.maxDrawdownDollar).toBeCloseTo(-400, 4);
+    expect(detailed.dailyPnl).toHaveLength(3);
+    expect(detailed.stopAdrComparison.tight?.count).toBe(1);
+    expect(detailed.stopAdrComparison.tight?.winRate).toBe(100);
+    expect(detailed.stopAdrComparison.wide?.count).toBe(1);
+    expect(detailed.stopAdrComparison.wide?.winRate).toBe(0);
   });
 });

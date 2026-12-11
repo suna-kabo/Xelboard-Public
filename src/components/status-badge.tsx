@@ -25,6 +25,10 @@ export function ExitStatusBadge({ status }: { status: ExitStatus }) {
       colorStyle =
         "border-[var(--signal-warn)]/40 text-[var(--signal-warn)] bg-[var(--signal-warn)]/10";
       break;
+    case "Reduced Risk":
+      colorStyle =
+        "border-sky-500/40 text-sky-600 dark:text-sky-400 bg-sky-500/10";
+      break;
     default:
       break;
   }

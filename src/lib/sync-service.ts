@@ -24,7 +24,7 @@ export async function getOrCreateSettings(): Promise<SettingsRow> {
       id: 1,
       accountEquity: 100000,
       defaultRiskPct: 1.0,
-      trailEma: "10",
+      trailEma: "9",
       firstTrimR: 3.0,
     })
     .returning();

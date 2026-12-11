@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Plus, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Plus, RefreshCw } from "lucide-react";
 import type { EnrichedTradeDto, PortfolioSummary, SettingsRow } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
@@ -24,6 +24,7 @@ const ALLOCATION_COLORS = [
 ];
 
 type RealizedRange = "1D" | "1M" | "ALL";
+type PosSortKey = "ticker" | "pnl" | "size" | "status";
 
 interface PositionsViewProps {
   trades: EnrichedTradeDto[];
@@ -31,6 +32,7 @@ interface PositionsViewProps {
   settings: SettingsRow;
   onSelectTrade: (trade: EnrichedTradeDto) => void;
   onOpenNewTrade: () => void;
+  onGoJournal?: () => void;
   onRefreshTrade: (tradeId: string) => Promise<void>;
   refreshingId: string | null;
 }
@@ -41,13 +43,50 @@ export function PositionsView({
   settings,
   onSelectTrade,
   onOpenNewTrade,
+  onGoJournal,
   onRefreshTrade,
   refreshingId,
 }: PositionsViewProps) {
   const { t, money } = useAppPrefs();
   const [realizedRange, setRealizedRange] = useState<RealizedRange>("ALL");
+  const [sortKey, setSortKey] = useState<PosSortKey | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
-  const openTrades = trades.filter((tr) => tr.status === "OPEN");
+  const openTrades = useMemo(() => {
+    const base = trades.filter((tr) => tr.status === "OPEN");
+    if (!sortKey) return base;
+    return [...base].sort((a, b) => {
+      let cmp = 0;
+      if (sortKey === "ticker") {
+        cmp = a.ticker.localeCompare(b.ticker);
+      } else if (sortKey === "pnl") {
+        cmp = (a.metrics.pnlDollar ?? -999999) - (b.metrics.pnlDollar ?? -999999);
+      } else if (sortKey === "size") {
+        cmp = (a.metrics.positionSizePct ?? -1) - (b.metrics.positionSizePct ?? -1);
+      } else if (sortKey === "status") {
+        cmp = a.metrics.exitStatus.localeCompare(b.metrics.exitStatus);
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [trades, sortKey, sortDir]);
+
+  const handleSort = (key: PosSortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortKey(key);
+      setSortDir(key === "ticker" ? "asc" : "desc");
+    }
+  };
+
+  const SortIcon = ({ col }: { col: PosSortKey }) => {
+    if (sortKey !== col) return <ArrowUpDown className="w-3 h-3 opacity-40" />;
+    return sortDir === "asc" ? (
+      <ArrowUp className="w-3 h-3 text-[var(--ink-primary)]" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-[var(--ink-primary)]" />
+    );
+  };
 
   const openPnlPctOfEquity =
     settings.accountEquity > 0
@@ -249,29 +288,93 @@ export function PositionsView({
       )}
 
       {openTrades.length === 0 ? (
-        <div className="surface-panel rounded-2xl p-10 text-center space-y-3">
-          <p className="text-sm text-[var(--ink-secondary)]">{t.journal.empty}</p>
-          <button
-            type="button"
-            onClick={onOpenNewTrade}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-full bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{t.actions.logTrade}</span>
-          </button>
-        </div>
+        trades.length > 0 ? (
+          <div className="surface-panel rounded-2xl p-10 text-center space-y-3">
+            <p className="text-base font-medium text-[var(--ink-primary)]">
+              {t.summary.fullCashTitle}
+            </p>
+            <p className="text-xs text-[var(--ink-secondary)] max-w-md mx-auto">
+              {t.summary.fullCashHint}
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              {onGoJournal && (
+                <button
+                  type="button"
+                  onClick={onGoJournal}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-full surface-elevated border hairline-border text-[var(--ink-primary)] hover:opacity-85 active:scale-[0.98] transition"
+                >
+                  <span>{t.summary.viewJournal}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenNewTrade}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-full bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t.actions.logTrade}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="surface-panel rounded-2xl p-10 text-center space-y-3">
+            <p className="text-sm text-[var(--ink-secondary)]">{t.journal.empty}</p>
+            <button
+              type="button"
+              onClick={onOpenNewTrade}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-full bg-[var(--ink-primary)] text-[var(--bg-canvas)] hover:opacity-90 active:scale-[0.98] transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.actions.logTrade}</span>
+            </button>
+          </div>
+        )
       ) : (
         <>
           <div className="hidden md:block surface-panel rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b hairline-border text-xs text-[var(--ink-secondary)] bg-[var(--bg-elevated)]/50">
-                  <th className="py-3.5 px-4 font-medium">{t.columns.tickerStrategy}</th>
+                  <th className="py-3.5 px-4 font-medium">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("ticker")}
+                      className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)] transition"
+                    >
+                      <span>{t.columns.tickerStrategy}</span>
+                      <SortIcon col="ticker" />
+                    </button>
+                  </th>
                   <th className="py-3.5 px-4 font-medium">{t.columns.levels}</th>
-                  <th className="py-3.5 px-4 font-medium">{t.columns.pnlRr}</th>
-                  <th className="py-3.5 px-4 font-medium">{t.columns.sizeRiskHold}</th>
+                  <th className="py-3.5 px-4 font-medium">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("pnl")}
+                      className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)] transition"
+                    >
+                      <span>{t.columns.pnlRr}</span>
+                      <SortIcon col="pnl" />
+                    </button>
+                  </th>
+                  <th className="py-3.5 px-4 font-medium">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("size")}
+                      className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)] transition"
+                    >
+                      <span>{t.columns.sizeRiskHold}</span>
+                      <SortIcon col="size" />
+                    </button>
+                  </th>
                   <th className="py-3.5 px-4 font-medium text-right">
-                    {t.columns.exitStatus}
+                    <button
+                      type="button"
+                      onClick={() => handleSort("status")}
+                      className="inline-flex items-center gap-1 ml-auto hover:text-[var(--ink-primary)] transition"
+                    >
+                      <span>{t.columns.exitStatus}</span>
+                      <SortIcon col="status" />
+                    </button>
                   </th>
                 </tr>
               </thead>

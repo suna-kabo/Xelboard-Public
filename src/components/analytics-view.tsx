@@ -2,12 +2,14 @@
 
 import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EnrichedTradeDto, PortfolioSummary } from "@/types/journal";
 import {
   aggregateAnalyticsGroup,
   computeDetailedAnalytics,
   computeDirectionBreakdown,
   type AnalyticsGroupRow,
+  type DailyPnlPoint,
   type EquityCurvePoint,
 } from "@/lib/trade-math";
 import { useAppPrefs } from "./providers";
@@ -22,6 +24,7 @@ type StatusFilter = "ALL" | "CLOSED" | "OPEN";
 type DirectionFilter = "ALL" | "LONG" | "SHORT";
 type PeriodFilter = "ALL" | "7D" | "30D" | "90D" | "MONTH" | "YTD";
 type ChartMode = "R_DIST" | "EQUITY_CURVE";
+type CurveUnit = "DOLLAR" | "R";
 type StratOrGrade = "STRATEGY" | "GRADE";
 
 function toRefIso(value: string | Date | null | undefined): string {
@@ -104,8 +107,15 @@ function BreakdownCard({
   );
 }
 
-function EquityCurveChart({ points }: { points: EquityCurvePoint[] }) {
+function EquityCurveChart({
+  points,
+  unit,
+}: {
+  points: EquityCurvePoint[];
+  unit: CurveUnit;
+}) {
   const { t, money } = useAppPrefs();
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (points.length === 0) {
     return (
@@ -119,10 +129,13 @@ function EquityCurveChart({ points }: { points: EquityCurvePoint[] }) {
   const height = 210;
   const padX = 16;
   const padY = 20;
-  const values = [0, ...points.map((p) => p.cumulativePnl)];
+
+  const getCum = (p: EquityCurvePoint) =>
+    unit === "R" ? p.cumulativeR : p.cumulativePnl;
+  const values = [0, ...points.map(getCum)];
   const minVal = Math.min(...values);
   const maxVal = Math.max(...values);
-  const span = Math.max(1, maxVal - minVal);
+  const span = Math.max(unit === "R" ? 0.5 : 1, maxVal - minVal);
 
   const toY = (val: number) =>
     padY + ((maxVal - val) / span) * (height - padY * 2);
@@ -131,25 +144,43 @@ function EquityCurveChart({ points }: { points: EquityCurvePoint[] }) {
 
   const coords = points.map((p, idx) => ({
     x: points.length === 1 ? width / 2 : padX + idx * stepX,
-    y: toY(p.cumulativePnl),
+    y: toY(getCum(p)),
     point: p,
   }));
 
   const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
   const zeroY = toY(0);
-  const lastPnl = points[points.length - 1]?.cumulativePnl ?? 0;
+  const lastVal = getCum(points[points.length - 1]);
   const strokeColor =
-    lastPnl >= 0 ? "var(--signal-bull)" : "var(--signal-bear)";
+    lastVal >= 0 ? "var(--signal-bull)" : "var(--signal-bear)";
+  const hovered = hoverIdx != null ? coords[hoverIdx] ?? null : null;
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between text-xs font-mono-num text-[var(--ink-secondary)]">
+    <div className="space-y-2.5 relative">
+      <div className="flex items-center justify-between text-xs font-mono-num text-[var(--ink-secondary)] min-h-[20px]">
         <span>
           {points[0]?.date} → {points[points.length - 1]?.date}
         </span>
-        <span className={`font-semibold ${getPnlColorClass(lastPnl)}`}>
-          {money(lastPnl, true)}
-        </span>
+        {hovered ? (
+          <span className="text-[var(--ink-primary)]">
+            {hovered.point.ticker} ({hovered.point.date}) ·{" "}
+            <span className={getPnlColorClass(hovered.point.tradePnl)}>
+              {unit === "R"
+                ? formatR(hovered.point.tradeR)
+                : money(hovered.point.tradePnl, true)}
+            </span>{" "}
+            · Cum{" "}
+            <span className={`font-semibold ${getPnlColorClass(getCum(hovered.point))}`}>
+              {unit === "R"
+                ? formatR(hovered.point.cumulativeR)
+                : money(hovered.point.cumulativePnl, true)}
+            </span>
+          </span>
+        ) : (
+          <span className={`font-semibold ${getPnlColorClass(lastVal)}`}>
+            {unit === "R" ? formatR(lastVal) : money(lastVal, true)}
+          </span>
+        )}
       </div>
       <div className="w-full overflow-x-auto">
         <svg
@@ -157,6 +188,7 @@ function EquityCurveChart({ points }: { points: EquityCurvePoint[] }) {
           className="w-full h-52 min-w-[360px]"
           role="img"
           aria-label={t.analytics.chartEquityCurve}
+          onMouseLeave={() => setHoverIdx(null)}
         >
           <line
             x1={padX}
@@ -167,6 +199,18 @@ function EquityCurveChart({ points }: { points: EquityCurvePoint[] }) {
             strokeDasharray="4 4"
             strokeWidth="1"
           />
+          {hovered && (
+            <line
+              x1={hovered.x}
+              y1={padY / 2}
+              x2={hovered.x}
+              y2={height - padY / 2}
+              stroke="var(--ink-secondary)"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+              opacity={0.45}
+            />
+          )}
           {coords.length > 1 && (
             <polyline
               fill="none"
@@ -177,27 +221,145 @@ function EquityCurveChart({ points }: { points: EquityCurvePoint[] }) {
               points={polyline}
             />
           )}
-          {coords.map((c, idx) => (
-            <circle
-              key={`${c.point.date}-${idx}`}
-              cx={c.x}
-              cy={c.y}
-              r={4}
-              fill={
-                c.point.tradePnl >= 0
-                  ? "var(--signal-bull)"
-                  : "var(--signal-bear)"
-              }
-            >
-              <title>{`${c.point.ticker} (${c.point.date}): ${money(
-                c.point.tradePnl,
-                true
-              )} · Cum ${money(c.point.cumulativePnl, true)}`}</title>
-            </circle>
-          ))}
+          {coords.map((c, idx) => {
+            const isHovered = hoverIdx === idx;
+            return (
+              <g key={`${c.point.date}-${idx}`}>
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={isHovered ? 6 : 4}
+                  fill={
+                    c.point.tradePnl >= 0
+                      ? "var(--signal-bull)"
+                      : "var(--signal-bear)"
+                  }
+                  opacity={isHovered ? 1 : 0.9}
+                />
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={16}
+                  fill="transparent"
+                  className="cursor-crosshair"
+                  onMouseEnter={() => setHoverIdx(idx)}
+                />
+              </g>
+            );
+          })}
         </svg>
       </div>
     </div>
+  );
+}
+
+function PnlCalendarCard({ dailyPnl }: { dailyPnl: DailyPnlPoint[] }) {
+  const { t, money } = useAppPrefs();
+
+  const monthsAvailable = useMemo(() => {
+    const set = new Set(dailyPnl.map((d) => d.date.slice(0, 7)));
+    return [...set].sort();
+  }, [dailyPnl]);
+
+  const defaultMonth =
+    monthsAvailable[monthsAvailable.length - 1] ??
+    new Date().toISOString().slice(0, 7);
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
+
+  const activeMonth =
+    monthsAvailable.length > 0 && !monthsAvailable.includes(selectedMonth)
+      ? defaultMonth
+      : selectedMonth;
+
+  const dailyMap = useMemo(() => {
+    const map = new Map<string, DailyPnlPoint>();
+    for (const d of dailyPnl) {
+      map.set(d.date, d);
+    }
+    return map;
+  }, [dailyPnl]);
+
+  const [yearStr, monthStr] = activeMonth.split("-");
+  const year = Number(yearStr);
+  const monthIdx = Number(monthStr) - 1;
+  const firstDow = new Date(Date.UTC(year, monthIdx, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+
+  const shiftMonth = (delta: number) => {
+    const dt = new Date(Date.UTC(year, monthIdx + delta, 1));
+    setSelectedMonth(dt.toISOString().slice(0, 7));
+  };
+
+  const weekHeaders = ["S", "M", "T", "W", "T", "F", "S"];
+
+  return (
+    <section className="surface-panel rounded-2xl p-5 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold">{t.analytics.pnlCalendar}</span>
+        <div className="inline-flex items-center gap-1 font-mono-num text-xs">
+          <button
+            type="button"
+            onClick={() => shiftMonth(-1)}
+            aria-label="Previous month"
+            className="p-1 rounded-md surface-elevated hover:opacity-80 transition"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <span className="px-2 font-medium">{activeMonth}</span>
+          <button
+            type="button"
+            onClick={() => shiftMonth(1)}
+            aria-label="Next month"
+            className="p-1 rounded-md surface-elevated hover:opacity-80 transition"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-mono-num text-[var(--ink-secondary)]">
+        {weekHeaders.map((w, i) => (
+          <div key={`${w}-${i}`} className="py-1">
+            {w}
+          </div>
+        ))}
+        {Array.from({ length: firstDow }).map((_, i) => (
+          <div key={`empty-${i}`} />
+        ))}
+        {Array.from({ length: daysInMonth }).map((_, idx) => {
+          const day = idx + 1;
+          const dateKey = `${activeMonth}-${String(day).padStart(2, "0")}`;
+          const entry = dailyMap.get(dateKey);
+          const bgClass = !entry
+            ? "bg-[var(--bg-elevated)]/60 text-[var(--ink-secondary)]"
+            : entry.pnl > 0
+            ? "bg-[var(--signal-bull)]/15 border border-[var(--signal-bull)]/40 text-[var(--signal-bull)]"
+            : entry.pnl < 0
+            ? "bg-[var(--signal-bear)]/15 border border-[var(--signal-bear)]/40 text-[var(--signal-bear)]"
+            : "bg-[var(--bg-elevated)] text-[var(--ink-primary)]";
+
+          return (
+            <div
+              key={dateKey}
+              title={
+                entry
+                  ? `${dateKey}: ${money(entry.pnl, true)} (${entry.count})`
+                  : dateKey
+              }
+              className={`rounded-lg py-1.5 px-1 min-h-[42px] flex flex-col items-center justify-center transition ${bgClass}`}
+            >
+              <span className="text-[10px] opacity-75">{day}</span>
+              {entry && (
+                <span className="text-[10px] font-semibold leading-tight truncate max-w-full">
+                  {entry.pnl >= 0 ? "+" : "-"}
+                  {Math.abs(Math.round(entry.pnl))}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -206,16 +368,26 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
   const [brokerFilter, setBrokerFilter] = useState<string>("ALL");
+  const [strategyFilter, setStrategyFilter] = useState<string>("ALL");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("ALL");
   const [monthFilter, setMonthFilter] = useState<string>("ALL");
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
   const [chartMode, setChartMode] = useState<ChartMode>("EQUITY_CURVE");
+  const [curveUnit, setCurveUnit] = useState<CurveUnit>("DOLLAR");
   const [stratOrGrade, setStratOrGrade] = useState<StratOrGrade>("STRATEGY");
 
   const brokers = useMemo(
     () =>
       Array.from(new Set(trades.map((tr) => tr.broker).filter(Boolean))).sort(),
+    [trades]
+  );
+
+  const strategies = useMemo(
+    () =>
+      Array.from(
+        new Set(trades.map((tr) => tr.entryStrategy || "Unspecified"))
+      ).sort(),
     [trades]
   );
 
@@ -257,6 +429,12 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
       if (statusFilter !== "ALL" && tr.status !== statusFilter) return false;
       if (directionFilter !== "ALL" && tr.direction !== directionFilter) return false;
       if (brokerFilter !== "ALL" && tr.broker !== brokerFilter) return false;
+      if (
+        strategyFilter !== "ALL" &&
+        (tr.entryStrategy || "Unspecified") !== strategyFilter
+      ) {
+        return false;
+      }
 
       const refIso = toRefIso(tr.exitDate ?? tr.entryDate);
       const refDateKey = refIso.slice(0, 10);
@@ -282,6 +460,7 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
     statusFilter,
     directionFilter,
     brokerFilter,
+    strategyFilter,
     periodFilter,
     monthFilter,
     fromDate,
@@ -293,38 +472,32 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
     [filteredTrades]
   );
 
-  const { monthlyRows, tickerRows, strategyRows, gradeRows, directionRows } =
-    useMemo(() => {
-      const closedOnly = statusFilter === "CLOSED";
-      const monthly = aggregateAnalyticsGroup(
-        filteredTrades,
-        (tr) => {
-          const iso = toRefIso(tr.exitDate ?? tr.entryDate);
-          return [iso ? iso.slice(0, 7) : "Unknown"];
-        },
-        closedOnly
-      ).sort((a, b) => b.key.localeCompare(a.key));
+  const { monthlyRows, strategyRows, gradeRows, directionRows } = useMemo(() => {
+    const closedOnly = statusFilter === "CLOSED";
+    const monthly = aggregateAnalyticsGroup(
+      filteredTrades,
+      (tr) => {
+        const iso = toRefIso(tr.exitDate ?? tr.entryDate);
+        return [iso ? iso.slice(0, 7) : "Unknown"];
+      },
+      closedOnly
+    ).sort((a, b) => b.key.localeCompare(a.key));
 
-      return {
-        monthlyRows: monthly,
-        tickerRows: aggregateAnalyticsGroup(
-          filteredTrades,
-          (tr) => [tr.ticker],
-          closedOnly
-        ),
-        strategyRows: aggregateAnalyticsGroup(
-          filteredTrades,
-          (tr) => [tr.entryStrategy || "Unspecified"],
-          closedOnly
-        ),
-        gradeRows: aggregateAnalyticsGroup(
-          filteredTrades,
-          (tr) => [tr.executionGrade || "Ungraded"],
-          closedOnly
-        ),
-        directionRows: computeDirectionBreakdown(filteredTrades, closedOnly),
-      };
-    }, [filteredTrades, statusFilter]);
+    return {
+      monthlyRows: monthly,
+      strategyRows: aggregateAnalyticsGroup(
+        filteredTrades,
+        (tr) => [tr.entryStrategy || "Unspecified"],
+        closedOnly
+      ),
+      gradeRows: aggregateAnalyticsGroup(
+        filteredTrades,
+        (tr) => [tr.executionGrade || "Ungraded"],
+        closedOnly
+      ),
+      directionRows: computeDirectionBreakdown(filteredTrades, closedOnly),
+    };
+  }, [filteredTrades, statusFilter]);
 
   const maxBucket = Math.max(1, ...detailed.rDistribution.map((b) => b.count));
 
@@ -380,10 +553,27 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
               ))}
             </div>
 
+            {strategies.length > 0 && (
+              <select
+                value={strategyFilter}
+                onChange={(e) => setStrategyFilter(e.target.value)}
+                aria-label={t.analytics.allStrategies}
+                className="px-3 py-1.5 text-xs rounded-full surface-elevated border hairline-border text-[var(--ink-primary)]"
+              >
+                <option value="ALL">{t.analytics.allStrategies}</option>
+                {strategies.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {brokers.length > 1 && (
               <select
                 value={brokerFilter}
                 onChange={(e) => setBrokerFilter(e.target.value)}
+                aria-label={t.analytics.allBrokers}
                 className="px-3 py-1.5 text-xs rounded-full surface-elevated border hairline-border text-[var(--ink-primary)]"
               >
                 <option value="ALL">{t.analytics.allBrokers}</option>
@@ -473,10 +663,13 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
             />
           </div>
 
-          {(hasCustomDate || periodFilter !== "ALL") && (
+          {(hasCustomDate || periodFilter !== "ALL" || strategyFilter !== "ALL") && (
             <button
               type="button"
-              onClick={resetDateFilters}
+              onClick={() => {
+                resetDateFilters();
+                setStrategyFilter("ALL");
+              }}
               className="px-2.5 py-1 text-xs rounded-full surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition"
             >
               {t.analytics.clearDates}
@@ -485,7 +678,7 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
         </div>
       </div>
 
-      {/* Hero Row: 4 Spotlight Performance Cards */}
+      {/* Row 1: 4 Hero Spotlight Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="surface-panel rounded-2xl p-5">
           <div className="text-xs text-[var(--ink-secondary)]">
@@ -499,7 +692,12 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
             {money(detailed.totalPnl, true)}
           </div>
           <div className="mt-1.5 text-[11px] font-mono-num text-[var(--ink-secondary)]">
-            {t.analytics.realizedPnl}: {money(detailed.totalRealizedPnl, true)}
+            {t.analytics.maxDrawdown}:{" "}
+            <span className="text-[var(--signal-bear)]">
+              {detailed.maxDrawdownDollar < 0
+                ? money(detailed.maxDrawdownDollar)
+                : "$0.00"}
+            </span>
           </div>
         </div>
 
@@ -529,7 +727,9 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
           <div className="flex items-center justify-between text-xs text-[var(--ink-secondary)]">
             <span>{t.analytics.winRate}</span>
             <span className="font-mono-num">
-              {detailed.winCount}W · {detailed.lossCount}L
+              {detailed.winCount}W
+              {detailed.beCount > 0 ? ` · ${detailed.beCount}${t.analytics.beUnit}` : ""}
+              {` · ${detailed.lossCount}L`}
             </span>
           </div>
           <div className="mt-2 text-2xl font-semibold font-mono-num">
@@ -559,19 +759,12 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
             {detailed.profitFactor != null ? detailed.profitFactor.toFixed(2) : "—"}
           </div>
           <div className="mt-1.5 text-[11px] font-mono-num text-[var(--ink-secondary)]">
-            {t.analytics.maxStreak}:{" "}
-            <span className="text-[var(--signal-bull)]">
-              {detailed.maxWinStreak}W
-            </span>{" "}
-            /{" "}
-            <span className="text-[var(--signal-bear)]">
-              {detailed.maxLossStreak}L
-            </span>
+            {t.analytics.realizedPnl}: {money(detailed.totalRealizedPnl, true)}
           </div>
         </div>
       </div>
 
-      {/* Middle 2-Column Split: Chart + Execution & Sizing Panel */}
+      {/* Row 2: Interactive Chart + Winners vs Losers Comparison */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <section className="xl:col-span-8 surface-panel rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -580,29 +773,58 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
                 ? t.analytics.chartRDist
                 : t.analytics.chartEquityCurve}
             </h2>
-            <div className="inline-flex items-center p-1 rounded-full surface-elevated text-xs">
-              <button
-                type="button"
-                onClick={() => setChartMode("EQUITY_CURVE")}
-                className={`px-3 py-1 rounded-full transition ${
-                  chartMode === "EQUITY_CURVE"
-                    ? "surface-panel font-medium text-[var(--ink-primary)]"
-                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                }`}
-              >
-                {t.analytics.chartEquityCurve}
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMode("R_DIST")}
-                className={`px-3 py-1 rounded-full transition ${
-                  chartMode === "R_DIST"
-                    ? "surface-panel font-medium text-[var(--ink-primary)]"
-                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                }`}
-              >
-                {t.analytics.chartRDist}
-              </button>
+            <div className="flex items-center gap-2">
+              {chartMode === "EQUITY_CURVE" && (
+                <div className="inline-flex items-center p-0.5 rounded-full surface-elevated text-[11px] font-mono-num">
+                  <button
+                    type="button"
+                    onClick={() => setCurveUnit("DOLLAR")}
+                    className={`px-2.5 py-0.5 rounded-full transition ${
+                      curveUnit === "DOLLAR"
+                        ? "surface-panel font-medium text-[var(--ink-primary)]"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {t.analytics.curveDollar}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurveUnit("R")}
+                    className={`px-2.5 py-0.5 rounded-full transition ${
+                      curveUnit === "R"
+                        ? "surface-panel font-medium text-[var(--ink-primary)]"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    }`}
+                  >
+                    {t.analytics.curveR}
+                  </button>
+                </div>
+              )}
+
+              <div className="inline-flex items-center p-1 rounded-full surface-elevated text-xs">
+                <button
+                  type="button"
+                  onClick={() => setChartMode("EQUITY_CURVE")}
+                  className={`px-3 py-1 rounded-full transition ${
+                    chartMode === "EQUITY_CURVE"
+                      ? "surface-panel font-medium text-[var(--ink-primary)]"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {t.analytics.chartEquityCurve}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMode("R_DIST")}
+                  className={`px-3 py-1 rounded-full transition ${
+                    chartMode === "R_DIST"
+                      ? "surface-panel font-medium text-[var(--ink-primary)]"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  }`}
+                >
+                  {t.analytics.chartRDist}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -644,58 +866,70 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
               })}
             </div>
           ) : (
-            <EquityCurveChart points={detailed.equityCurve} />
+            <EquityCurveChart points={detailed.equityCurve} unit={curveUnit} />
           )}
         </section>
 
+        {/* Right: Winners vs Losers Side-by-Side Card */}
         <section className="xl:col-span-4 surface-panel rounded-2xl overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 border-b hairline-border text-sm font-semibold">
-            {t.analytics.executionPanel}
+          <div className="px-5 py-3.5 border-b hairline-border flex items-center justify-between">
+            <span className="text-sm font-semibold">{t.analytics.winnersVsLosers}</span>
+            <div className="flex items-center gap-3 text-[11px] font-mono-num">
+              <span className="text-[var(--signal-bull)] font-medium">
+                {t.analytics.winners}
+              </span>
+              <span className="text-[var(--signal-bear)] font-medium">
+                {t.analytics.losers}
+              </span>
+            </div>
           </div>
+
           <div className="row-divide flex-1 text-xs">
             <div className="px-5 py-3 flex items-center justify-between gap-2">
               <span className="text-[var(--ink-secondary)]">
-                {t.analytics.avgPositionSize}
+                {t.analytics.avgMovePct}
               </span>
               <span className="font-mono-num font-semibold text-right">
-                {formatPct(detailed.avgPositionSizePct, 1)} ·{" "}
-                {money(detailed.avgPositionValue)}
-              </span>
-            </div>
-            <div className="px-5 py-3 flex items-center justify-between gap-2">
-              <span className="text-[var(--ink-secondary)]">
-                {t.analytics.avgHoldDays}
-              </span>
-              <span className="font-mono-num font-semibold text-right">
-                {formatDays(detailed.avgHoldDays)}{" "}
-                <span className="font-normal text-[var(--ink-secondary)]">
-                  (W {formatDays(detailed.avgWinHoldDays)} · L{" "}
-                  {formatDays(detailed.avgLossHoldDays)})
+                <span className="text-[var(--signal-bull)]">
+                  {formatPct(detailed.avgWinPct, 1, true)}
+                </span>{" "}
+                /{" "}
+                <span className="text-[var(--signal-bear)]">
+                  {formatPct(detailed.avgLossPct, 1)}
                 </span>
               </span>
             </div>
+
             <div className="px-5 py-3 flex items-center justify-between gap-2">
               <span className="text-[var(--ink-secondary)]">
-                {t.analytics.avgStopAdr}
+                {t.analytics.avgWinLossR}
               </span>
               <span className="font-mono-num font-semibold text-right">
-                {formatPct(detailed.avgStopLossAdrPct, 0)}{" "}
-                <span className="font-normal text-[var(--ink-secondary)]">
-                  ({formatPct(detailed.avgStopDistancePct, 1)})
+                <span className="text-[var(--signal-bull)]">
+                  {formatR(detailed.avgWinR)}
+                </span>{" "}
+                /{" "}
+                <span className="text-[var(--signal-bear)]">
+                  {formatR(detailed.avgLossR)}
                 </span>
               </span>
             </div>
+
             <div className="px-5 py-3 flex items-center justify-between gap-2">
               <span className="text-[var(--ink-secondary)]">
-                {t.analytics.avgRiskPct}
+                {t.analytics.winLossHold}
               </span>
               <span className="font-mono-num font-semibold text-right">
-                {formatPct(detailed.avgRiskPct, 2)}{" "}
-                <span className="font-normal text-[var(--ink-secondary)]">
-                  (ADR {formatPct(detailed.avgAdrPct, 1)})
+                <span className="text-[var(--signal-bull)]">
+                  {formatDays(detailed.avgWinHoldDays)}
+                </span>{" "}
+                /{" "}
+                <span className="text-[var(--signal-bear)]">
+                  {formatDays(detailed.avgLossHoldDays)}
                 </span>
               </span>
             </div>
+
             <div className="px-5 py-3 flex items-center justify-between gap-2">
               <span className="text-[var(--ink-secondary)]">
                 {t.analytics.avgWinLossDollar}
@@ -710,6 +944,7 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
                 </span>
               </span>
             </div>
+
             <div className="px-5 py-3 flex items-center justify-between gap-2">
               <span className="text-[var(--ink-secondary)]">
                 {t.analytics.largestWinLoss}
@@ -724,22 +959,155 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
                 </span>
               </span>
             </div>
+
+            <div className="px-5 py-3 flex items-center justify-between gap-2">
+              <span className="text-[var(--ink-secondary)]">
+                {t.analytics.maxStreak}
+              </span>
+              <span className="font-mono-num font-semibold text-right">
+                <span className="text-[var(--signal-bull)]">
+                  {detailed.maxWinStreak}W
+                </span>{" "}
+                /{" "}
+                <span className="text-[var(--signal-bear)]">
+                  {detailed.maxLossStreak}L
+                </span>
+              </span>
+            </div>
           </div>
         </section>
       </div>
 
-      {/* Bottom 2x2 Breakdown Grid */}
+      {/* Row 3: 4-Card Execution & Sizing Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="surface-panel rounded-2xl p-4">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            {t.analytics.avgPositionSize}
+          </div>
+          <div className="mt-1.5 text-lg font-semibold font-mono-num">
+            {formatPct(detailed.avgPositionSizePct, 1)} ·{" "}
+            {money(detailed.avgPositionValue)}
+          </div>
+        </div>
+        <div className="surface-panel rounded-2xl p-4">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            {t.analytics.avgHoldDays}
+          </div>
+          <div className="mt-1.5 text-lg font-semibold font-mono-num">
+            {formatDays(detailed.avgHoldDays)}
+          </div>
+        </div>
+        <div className="surface-panel rounded-2xl p-4">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            {t.analytics.avgStopAdr}
+          </div>
+          <div className="mt-1.5 text-lg font-semibold font-mono-num">
+            {formatPct(detailed.avgStopLossAdrPct, 0)}{" "}
+            <span className="text-xs font-normal text-[var(--ink-secondary)]">
+              ({formatPct(detailed.avgStopDistancePct, 1)})
+            </span>
+          </div>
+        </div>
+        <div className="surface-panel rounded-2xl p-4">
+          <div className="text-xs text-[var(--ink-secondary)]">
+            {t.analytics.avgRiskPct}
+          </div>
+          <div className="mt-1.5 text-lg font-semibold font-mono-num">
+            {formatPct(detailed.avgRiskPct, 2)}{" "}
+            <span className="text-xs font-normal text-[var(--ink-secondary)]">
+              (ADR {formatPct(detailed.avgAdrPct, 1)})
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 4: P&L Calendar Heatmap + Stop/ADR Edge Insight */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7">
+          <PnlCalendarCard dailyPnl={detailed.dailyPnl} />
+        </div>
+
+        <section className="lg:col-span-5 surface-panel rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold">{t.analytics.stopAdrEdge}</span>
+            <span className="text-[11px] font-mono-num text-[var(--ink-secondary)]">
+              ≤ 70% vs &gt; 70%
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {[
+              {
+                label: t.analytics.tightStop,
+                row: detailed.stopAdrComparison.tight,
+              },
+              {
+                label: t.analytics.wideStop,
+                row: detailed.stopAdrComparison.wide,
+              },
+            ].map((bucket) => (
+              <div
+                key={bucket.label}
+                className="rounded-xl surface-elevated p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-[var(--ink-primary)]">
+                    {bucket.label}
+                  </span>
+                  <span className="font-mono-num text-[var(--ink-secondary)]">
+                    {bucket.row?.count ?? 0} {t.analytics.tradesCount}
+                  </span>
+                </div>
+                {bucket.row ? (
+                  <div className="grid grid-cols-3 gap-2 font-mono-num text-xs pt-1">
+                    <div>
+                      <span className="text-[10px] text-[var(--ink-secondary)] block">
+                        {t.analytics.colWinRate}
+                      </span>
+                      <span className="font-semibold">
+                        {formatPct(bucket.row.winRate, 0)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-[var(--ink-secondary)] block">
+                        {t.analytics.colAvgR}
+                      </span>
+                      <span className={`font-semibold ${getPnlColorClass(bucket.row.avgR)}`}>
+                        {formatR(bucket.row.avgR)}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-[var(--ink-secondary)] block">
+                        {t.analytics.colPnl}
+                      </span>
+                      <span
+                        className={`font-semibold ${getPnlColorClass(
+                          bucket.row.totalPnl
+                        )}`}
+                      >
+                        {money(bucket.row.totalPnl, true)}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs font-mono-num text-[var(--ink-secondary)]">
+                    —
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* Row 5: Full-Width Monthly Breakdown + 2-Column Strategy/Grade & Direction */}
+      <BreakdownCard
+        title={t.analytics.monthlyBreakdown}
+        labelHeader={t.analytics.colMonth}
+        rows={monthlyRows}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <BreakdownCard
-          title={t.analytics.monthlyBreakdown}
-          labelHeader={t.analytics.colMonth}
-          rows={monthlyRows}
-        />
-        <BreakdownCard
-          title={t.analytics.tickerBreakdown}
-          labelHeader={t.analytics.colTicker}
-          rows={tickerRows}
-        />
         <BreakdownCard
           title={
             stratOrGrade === "STRATEGY"

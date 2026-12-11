@@ -50,7 +50,7 @@ const SCHEMA_STATEMENTS = [
     id INTEGER PRIMARY KEY DEFAULT 1,
     account_equity DOUBLE PRECISION NOT NULL DEFAULT 100000,
     default_risk_pct DOUBLE PRECISION NOT NULL DEFAULT 1.0,
-    trail_ema TEXT NOT NULL DEFAULT '10',
+    trail_ema TEXT NOT NULL DEFAULT '9',
     first_trim_r DOUBLE PRECISION NOT NULL DEFAULT 3.0,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
@@ -112,8 +112,9 @@ const SCHEMA_STATEMENTS = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `INSERT INTO settings (id, account_equity, default_risk_pct, trail_ema, first_trim_r)
-   VALUES (1, 100000, 1.0, '10', 3.0)
+   VALUES (1, 100000, 1.0, '9', 3.0)
    ON CONFLICT (id) DO NOTHING`,
+  `UPDATE settings SET trail_ema = '9' WHERE id = 1 AND trail_ema = '10'`,
   `ALTER TABLE trades ADD COLUMN IF NOT EXISTS entry_account_equity DOUBLE PRECISION`,
 ];
 

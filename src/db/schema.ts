@@ -11,7 +11,7 @@ export const settings = pgTable("settings", {
   id: integer("id").primaryKey().default(1),
   accountEquity: doublePrecision("account_equity").notNull().default(100000),
   defaultRiskPct: doublePrecision("default_risk_pct").notNull().default(1.0),
-  trailEma: text("trail_ema").notNull().default("10"),
+  trailEma: text("trail_ema").notNull().default("9"),
   firstTrimR: doublePrecision("first_trim_r").notNull().default(3.0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

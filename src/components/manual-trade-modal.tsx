@@ -5,19 +5,24 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { EnrichedTradeDto } from "@/types/journal";
+import { useAppPrefs } from "./providers";
 import { StrategySelector } from "./strategy-selector";
+import { formatPct } from "@/lib/format";
 
 interface ManualTradeModalProps {
   open: boolean;
   onClose: () => void;
   onCreated: (trade: EnrichedTradeDto) => void;
+  accountEquity?: number;
 }
 
 export function ManualTradeModal({
   open,
   onClose,
   onCreated,
+  accountEquity = 100000,
 }: ManualTradeModalProps) {
+  const { t, money } = useAppPrefs();
   const [ticker, setTicker] = useState("");
   const [direction, setDirection] = useState<"LONG" | "SHORT">("LONG");
   const [entryPrice, setEntryPrice] = useState("");
@@ -181,6 +186,74 @@ export function ManualTradeModal({
                   />
                 </div>
               </div>
+
+              {(() => {
+                const ep = Number(entryPrice);
+                const sl = Number(stopLossPrice);
+                const sh = Number(shares);
+                const riskPerShare =
+                  Number.isFinite(ep) && Number.isFinite(sl) && ep > 0 && sl > 0
+                    ? direction === "LONG"
+                      ? ep - sl
+                      : sl - ep
+                    : 0;
+                const canCalc = riskPerShare > 0 && accountEquity > 0;
+                const estPosVal =
+                  Number.isFinite(ep) && Number.isFinite(sh) && ep > 0 && sh > 0
+                    ? ep * sh
+                    : null;
+                const estPosPct =
+                  estPosVal != null && accountEquity > 0
+                    ? (estPosVal / accountEquity) * 100
+                    : null;
+                const estRiskDollar =
+                  canCalc && Number.isFinite(sh) && sh > 0
+                    ? riskPerShare * sh
+                    : null;
+
+                return (
+                  <div className="rounded-lg surface-elevated p-3 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[var(--ink-secondary)]">
+                        {t.detail.riskCalc}
+                      </span>
+                      <div className="flex items-center gap-1 font-mono-num">
+                        {[0.5, 1, 1.5, 2].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            disabled={!canCalc}
+                            onClick={() => {
+                              const calcShares = Math.max(
+                                1,
+                                Math.floor((accountEquity * (pct / 100)) / riskPerShare)
+                              );
+                              setShares(String(calcShares));
+                            }}
+                            className="px-2 py-0.5 rounded-full surface-panel border hairline-border text-[11px] hover:border-[var(--ink-primary)] disabled:opacity-40 transition"
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {estPosVal != null && (
+                      <div className="flex items-center justify-between font-mono-num text-[11px] text-[var(--ink-secondary)]">
+                        <span>
+                          {t.detail.estPosition}: {money(estPosVal)} (
+                          {formatPct(estPosPct, 1)})
+                        </span>
+                        {estRiskDollar != null && (
+                          <span>
+                            {t.detail.estRisk}: {money(estRiskDollar)} (
+                            {formatPct((estRiskDollar / accountEquity) * 100, 2)})
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div>
                 <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">

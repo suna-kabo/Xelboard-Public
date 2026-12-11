@@ -31,6 +31,7 @@ export function JournalShell() {
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const journalScrollRef = useRef<number>(0);
 
   const restoreJournalScroll = useCallback(() => {
@@ -83,6 +84,7 @@ export function JournalShell() {
       if (!tradesRes.ok) throw new Error("Failed to load trades");
       const tradesJson = (await tradesRes.json()) as TradesApiResponse;
       setData(tradesJson);
+      setLastSyncedAt(new Date());
     } catch {
       toast.error("Failed to load journal data.");
     } finally {
@@ -226,6 +228,16 @@ export function JournalShell() {
   const selectedTrade =
     data?.trades.find((tr) => tr.id === selectedTradeId) ?? null;
 
+  const chronologicalTrades = [...(data?.trades ?? [])].sort(
+    (a, b) => a.tradeNumber - b.tradeNumber
+  );
+  const selectedIndex = selectedTrade
+    ? chronologicalTrades.findIndex((tr) => tr.id === selectedTrade.id)
+    : -1;
+  const hasPrevTrade = selectedIndex > 0;
+  const hasNextTrade =
+    selectedIndex >= 0 && selectedIndex < chronologicalTrades.length - 1;
+
   const emptySummary: PortfolioSummary = {
     openCount: 0,
     closedCount: 0,
@@ -266,7 +278,7 @@ export function JournalShell() {
     id: 1,
     accountEquity: 100000,
     defaultRiskPct: 1,
-    trailEma: "10",
+    trailEma: "9",
     firstTrimR: 3,
     updatedAt: new Date(),
   };
@@ -280,11 +292,12 @@ export function JournalShell() {
         onOpenNewTrade={() => setNewTradeOpen(true)}
         onRefreshAll={handleRefreshAll}
         refreshingAll={refreshingAll}
+        lastSyncedAt={lastSyncedAt}
         onSignOut={handleSignOut}
         openCount={summary.openCount}
       />
 
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-6">
         {loading ? (
           <div className="py-24 flex items-center justify-center">
             <Loader2 className="w-5 h-5 animate-spin text-[var(--ink-secondary)]" />
@@ -305,6 +318,7 @@ export function JournalShell() {
                   settings={settings}
                   onSelectTrade={handleSelectTrade}
                   onOpenNewTrade={() => setNewTradeOpen(true)}
+                  onGoJournal={() => handleSelectTab("journal")}
                   onRefreshTrade={handleRefreshTrade}
                   refreshingId={refreshingId}
                 />
@@ -337,6 +351,7 @@ export function JournalShell() {
         open={newTradeOpen}
         onClose={() => setNewTradeOpen(false)}
         onCreated={() => loadWorkspace()}
+        accountEquity={settings.accountEquity}
       />
 
       <TickerDetailDrawer
@@ -344,6 +359,18 @@ export function JournalShell() {
         onClose={handleCloseDrawer}
         onUpdated={() => loadWorkspace()}
         onDeleted={() => loadWorkspace()}
+        hasPrev={hasPrevTrade}
+        hasNext={hasNextTrade}
+        onPrevTrade={
+          hasPrevTrade
+            ? () => setSelectedTradeId(chronologicalTrades[selectedIndex - 1].id)
+            : undefined
+        }
+        onNextTrade={
+          hasNextTrade
+            ? () => setSelectedTradeId(chronologicalTrades[selectedIndex + 1].id)
+            : undefined
+        }
       />
     </div>
   );
