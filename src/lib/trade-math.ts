@@ -32,6 +32,7 @@ export interface ComputedTradeMetrics {
   openRiskPct: number | null;
   rr: number | null;
   stopDistancePct: number | null;
+  initialStopPct: number | null;
   stopLossAdrPct: number | null;
   trailEmaValue: number | null;
   trailEmaDistancePct: number | null;
@@ -229,13 +230,15 @@ export function computeTradeMetrics(
     }
   }
 
+  const initialStopPct =
+    anchorStop != null && trade.entryPrice > 0
+      ? (Math.abs(trade.entryPrice - anchorStop) / trade.entryPrice) * 100
+      : null;
+
   let stopLossAdrPct: number | null = null;
   const refAdr = trade.entryAdrPct ?? trade.currentAdrPct;
-  const stopForAdr = anchorStop ?? activeStop;
-  if (stopForAdr != null && refAdr != null && refAdr > 0 && trade.entryPrice > 0) {
-    const entryStopPct =
-      (Math.abs(trade.entryPrice - stopForAdr) / trade.entryPrice) * 100;
-    stopLossAdrPct = (entryStopPct / refAdr) * 100;
+  if (initialStopPct != null && refAdr != null && refAdr > 0) {
+    stopLossAdrPct = (initialStopPct / refAdr) * 100;
   }
 
   const trailEmaValue = getSelectedTrailEma(trade, settings.trailEma);
@@ -296,6 +299,7 @@ export function computeTradeMetrics(
     openRiskPct,
     rr,
     stopDistancePct,
+    initialStopPct,
     stopLossAdrPct,
     trailEmaValue,
     trailEmaDistancePct,
@@ -403,9 +407,38 @@ export interface AnalyticsTradeLike {
   currentAdrPct: number | null;
   realizedPnl: number;
   entryStrategy: string;
+  theme?: string | null;
   executionGrade: string | null;
   disciplineTags: string[];
   metrics: ComputedTradeMetrics;
+}
+
+export type EntryWindowKey = "FIRST_15M" | "OPEN_2H" | "MIDDAY_CLOSE" | "EXTENDED";
+
+export interface LastTenFeedbackItem {
+  id: string;
+  ticker: string;
+  outcome: "W" | "L" | "BE";
+  pnl: number;
+  rr: number | null;
+}
+
+export interface LastTenFeedback {
+  items: LastTenFeedbackItem[];
+  wins: number;
+  losses: number;
+  bes: number;
+  status: "HOT" | "NEUTRAL" | "CAUTION";
+}
+
+export interface CGameDragSummary {
+  cfCount: number;
+  gradedCount: number;
+  cfPctOfGraded: number | null;
+  cfPnl: number;
+  cfR: number | null;
+  aGamePnl: number;
+  pnlWithoutCf: number;
 }
 
 export interface EquityCurvePoint {
@@ -454,6 +487,10 @@ export interface DetailedAnalytics {
   avgLossHoldDays: number | null;
   avgStopLossAdrPct: number | null;
   avgStopDistancePct: number | null;
+  avgInitialStopPct: number | null;
+  medianInitialStopPct: number | null;
+  stopUnder2PctRate: number | null;
+  stopAdrUnder50Rate: number | null;
   avgRiskPct: number | null;
   avgAdrPct: number | null;
   maxWinStreak: number;
@@ -464,6 +501,16 @@ export interface DetailedAnalytics {
   stopAdrComparison: {
     tight: AnalyticsGroupRow | null;
     wide: AnalyticsGroupRow | null;
+  };
+  lastTenFeedback: LastTenFeedback;
+  cGameDrag: CGameDragSummary;
+  entryWindowBreakdown: AnalyticsGroupRow[];
+  dayZeroStopOutCount: number;
+  dayZeroStopOutRate: number | null;
+  themeBreakdown: AnalyticsGroupRow[];
+  themeEdge: {
+    inTheme: AnalyticsGroupRow | null;
+    isolated: AnalyticsGroupRow | null;
   };
 }
 
@@ -489,6 +536,53 @@ function mean(values: Array<number | null | undefined>): number | null {
     }
   }
   return count > 0 ? sum / count : null;
+}
+
+function median(values: Array<number | null | undefined>): number | null {
+  const nums = values
+    .filter((v): v is number => v != null && Number.isFinite(v))
+    .sort((a, b) => a - b);
+  if (nums.length === 0) return null;
+  const mid = Math.floor(nums.length / 2);
+  return nums.length % 2 === 1 ? nums[mid] : (nums[mid - 1] + nums[mid]) / 2;
+}
+
+const ET_TIME_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  hour12: false,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function classifyEntryWindow(entryDate: string | Date): EntryWindowKey {
+  const d = typeof entryDate === "string" ? new Date(entryDate) : entryDate;
+  if (Number.isNaN(d.getTime())) return "EXTENDED";
+  const parts = ET_TIME_FORMATTER.formatToParts(d);
+  const rawHour = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+  const hour = rawHour === 24 ? 0 : rawHour;
+  const mins = hour * 60 + minute;
+
+  if (mins >= 570 && mins < 585) return "FIRST_15M"; // 09:30 - 09:44 ET
+  if (mins >= 585 && mins < 690) return "OPEN_2H"; // 09:45 - 11:29 ET
+  if (mins >= 690 && mins <= 960) return "MIDDAY_CLOSE"; // 11:30 - 16:00 ET
+  return "EXTENDED";
+}
+
+export function normalizeTheme(theme: string | null | undefined): string {
+  const clean = theme?.trim() ?? "";
+  if (
+    !clean ||
+    clean.toLowerCase() === "none" ||
+    clean.toLowerCase() === "isolated"
+  ) {
+    return "Isolated";
+  }
+  return clean;
+}
+
+export function isIsolatedTheme(theme: string | null | undefined): boolean {
+  return normalizeTheme(theme) === "Isolated";
 }
 
 function getTradePnl(trade: AnalyticsTradeLike): number | null {
@@ -555,6 +649,22 @@ export function computeDetailedAnalytics(
   const avgLossHoldDays = mean(losers.map((l) => l.trade.metrics.holdDays));
   const avgStopLossAdrPct = mean(trades.map((t) => t.metrics.stopLossAdrPct));
   const avgStopDistancePct = mean(trades.map((t) => t.metrics.stopDistancePct));
+  const initialStops = trades
+    .map((t) => t.metrics.initialStopPct)
+    .filter((v): v is number => v != null && Number.isFinite(v));
+  const avgInitialStopPct = mean(initialStops);
+  const medianInitialStopPct = median(initialStops);
+  const stopUnder2PctRate =
+    initialStops.length > 0
+      ? (initialStops.filter((v) => v <= 2.0).length / initialStops.length) * 100
+      : null;
+  const adrStops = trades
+    .map((t) => t.metrics.stopLossAdrPct)
+    .filter((v): v is number => v != null && Number.isFinite(v));
+  const stopAdrUnder50Rate =
+    adrStops.length > 0
+      ? (adrStops.filter((v) => v <= 50.0).length / adrStops.length) * 100
+      : null;
   const avgRiskPct = mean(trades.map((t) => t.metrics.riskPct));
   const avgAdrPct = mean(trades.map((t) => t.currentAdrPct ?? t.entryAdrPct));
 
@@ -635,7 +745,90 @@ export function computeDetailedAnalytics(
 
   const stopAdrGroups = aggregateAnalyticsGroup(
     nonBeItems.map((p) => p.trade).filter((t) => t.metrics.stopLossAdrPct != null),
-    (t) => [(t.metrics.stopLossAdrPct ?? 0) <= 70 ? "TIGHT" : "WIDE"],
+    (t) => [(t.metrics.stopLossAdrPct ?? 0) <= 50 ? "TIGHT" : "WIDE"],
+    false
+  );
+
+  const lastTenRaw = orderedPerf.slice(-10);
+  const lastTenItems: LastTenFeedbackItem[] = lastTenRaw.map((item) => {
+    const outcome: "W" | "L" | "BE" = isBreakevenTrade(item.trade)
+      ? "BE"
+      : item.pnl > 0
+      ? "W"
+      : "L";
+    return {
+      id: item.trade.id,
+      ticker: item.trade.ticker,
+      outcome,
+      pnl: item.pnl,
+      rr: item.trade.metrics.rr,
+    };
+  });
+  const lastTenWins = lastTenItems.filter((i) => i.outcome === "W").length;
+  const lastTenLosses = lastTenItems.filter((i) => i.outcome === "L").length;
+  const lastTenBes = lastTenItems.filter((i) => i.outcome === "BE").length;
+  const lastTenStatus: LastTenFeedback["status"] =
+    lastTenItems.length >= 5 &&
+    lastTenLosses >= Math.ceil(lastTenItems.length * 0.7)
+      ? "CAUTION"
+      : lastTenWins > lastTenLosses
+      ? "HOT"
+      : "NEUTRAL";
+
+  const gradedPerf = pnls.filter((p) => Boolean(p.trade.executionGrade));
+  const cfItems = pnls.filter(
+    (p) => p.trade.executionGrade === "C" || p.trade.executionGrade === "F"
+  );
+  const aGameItems = pnls.filter(
+    (p) => p.trade.executionGrade === "A+" || p.trade.executionGrade === "A"
+  );
+  const cfPnl = cfItems.reduce((acc, p) => acc + p.pnl, 0);
+  const cfRs = cfItems
+    .map((p) => p.trade.metrics.rr)
+    .filter((r): r is number => r != null && Number.isFinite(r));
+  const perfSetTotalPnl = pnls.reduce((acc, p) => acc + p.pnl, 0);
+  const cGameDrag: CGameDragSummary = {
+    cfCount: cfItems.length,
+    gradedCount: gradedPerf.length,
+    cfPctOfGraded:
+      gradedPerf.length > 0 ? (cfItems.length / gradedPerf.length) * 100 : null,
+    cfPnl,
+    cfR: cfRs.length > 0 ? cfRs.reduce((acc, r) => acc + r, 0) : null,
+    aGamePnl: aGameItems.reduce((acc, p) => acc + p.pnl, 0),
+    pnlWithoutCf: perfSetTotalPnl - cfPnl,
+  };
+
+  const windowOrder: EntryWindowKey[] = [
+    "FIRST_15M",
+    "OPEN_2H",
+    "MIDDAY_CLOSE",
+    "EXTENDED",
+  ];
+  const rawWindowRows = aggregateAnalyticsGroup(
+    perfSet,
+    (t) => [classifyEntryWindow(t.entryDate)],
+    false
+  );
+  const entryWindowBreakdown = windowOrder
+    .map((key) => rawWindowRows.find((r) => r.key === key))
+    .filter((r): r is AnalyticsGroupRow => r != null);
+
+  const dayZeroStopOutCount = nonBeItems.filter(
+    (p) => p.pnl < 0 && p.trade.metrics.holdDays === 0
+  ).length;
+  const dayZeroStopOutRate =
+    nonBeItems.length > 0
+      ? (dayZeroStopOutCount / nonBeItems.length) * 100
+      : null;
+
+  const themeBreakdown = aggregateAnalyticsGroup(
+    trades,
+    (t) => [normalizeTheme(t.theme)],
+    false
+  );
+  const themeEdgeRows = aggregateAnalyticsGroup(
+    nonBeItems.map((p) => p.trade),
+    (t) => [isIsolatedTheme(t.theme) ? "ISOLATED" : "IN_THEME"],
     false
   );
 
@@ -669,6 +862,10 @@ export function computeDetailedAnalytics(
     avgLossHoldDays,
     avgStopLossAdrPct,
     avgStopDistancePct,
+    avgInitialStopPct,
+    medianInitialStopPct,
+    stopUnder2PctRate,
+    stopAdrUnder50Rate,
     avgRiskPct,
     avgAdrPct,
     maxWinStreak,
@@ -679,6 +876,22 @@ export function computeDetailedAnalytics(
     stopAdrComparison: {
       tight: stopAdrGroups.find((g) => g.key === "TIGHT") ?? null,
       wide: stopAdrGroups.find((g) => g.key === "WIDE") ?? null,
+    },
+    lastTenFeedback: {
+      items: lastTenItems,
+      wins: lastTenWins,
+      losses: lastTenLosses,
+      bes: lastTenBes,
+      status: lastTenStatus,
+    },
+    cGameDrag,
+    entryWindowBreakdown,
+    dayZeroStopOutCount,
+    dayZeroStopOutRate,
+    themeBreakdown,
+    themeEdge: {
+      inTheme: themeEdgeRows.find((r) => r.key === "IN_THEME") ?? null,
+      isolated: themeEdgeRows.find((r) => r.key === "ISOLATED") ?? null,
     },
   };
 }

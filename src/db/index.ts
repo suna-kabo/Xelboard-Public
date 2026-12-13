@@ -83,6 +83,7 @@ const SCHEMA_STATEMENTS = [
     rsi14 DOUBLE PRECISION,
     next_earnings_date TEXT,
     sector TEXT,
+    theme TEXT,
     execution_grade TEXT,
     discipline_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
     discipline_notes TEXT NOT NULL DEFAULT '',
@@ -116,6 +117,7 @@ const SCHEMA_STATEMENTS = [
    ON CONFLICT (id) DO NOTHING`,
   `UPDATE settings SET trail_ema = '9' WHERE id = 1 AND trail_ema = '10'`,
   `ALTER TABLE trades ADD COLUMN IF NOT EXISTS entry_account_equity DOUBLE PRECISION`,
+  `ALTER TABLE trades ADD COLUMN IF NOT EXISTS theme TEXT`,
 ];
 
 export async function ensureSchema(): Promise<void> {

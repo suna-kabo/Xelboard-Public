@@ -9,6 +9,16 @@ import { formatMoney, type DisplayCurrency } from "@/lib/format";
 type ThemeMode = "light" | "dark";
 
 export const DEFAULT_STRATEGIES = ["Pullback", "Breakout", "EP"] as const;
+export const DEFAULT_THEMES = [
+  "Semis",
+  "Optics",
+  "AI / Software",
+  "Metals",
+  "Crypto",
+  "Energy",
+  "Biotech",
+  "Isolated",
+] as const;
 
 interface AppPrefsContextValue {
   theme: ThemeMode;
@@ -21,6 +31,9 @@ interface AppPrefsContextValue {
   customStrategies: string[];
   addCustomStrategy: (name: string) => void;
   removeCustomStrategy: (name: string) => void;
+  customThemes: string[];
+  addCustomTheme: (name: string) => void;
+  removeCustomTheme: (name: string) => void;
   t: (typeof MESSAGES)[Locale];
 }
 
@@ -31,6 +44,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [locale, setLocale] = useState<Locale>("en");
   const [currency, setCurrency] = useState<DisplayCurrency>("USD");
   const [customStrategies, setCustomStrategies] = useState<string[]>([]);
+  const [customThemes, setCustomThemes] = useState<string[]>([]);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("journal-theme");
@@ -55,6 +69,20 @@ export function Providers({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(savedStrats) as unknown;
         if (Array.isArray(parsed)) {
           setCustomStrategies(
+            parsed.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+          );
+        }
+      } catch {
+        // Ignore malformed localStorage value
+      }
+    }
+
+    const savedThemes = window.localStorage.getItem("xelboard-themes");
+    if (savedThemes) {
+      try {
+        const parsed = JSON.parse(savedThemes) as unknown;
+        if (Array.isArray(parsed)) {
+          setCustomThemes(
             parsed.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
           );
         }
@@ -111,6 +139,28 @@ export function Providers({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const addCustomTheme = useCallback((name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setCustomThemes((prev) => {
+      const exists =
+        DEFAULT_THEMES.some((d) => d.toLowerCase() === clean.toLowerCase()) ||
+        prev.some((s) => s.toLowerCase() === clean.toLowerCase());
+      if (exists) return prev;
+      const next = [...prev, clean];
+      window.localStorage.setItem("xelboard-themes", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const removeCustomTheme = useCallback((name: string) => {
+    setCustomThemes((prev) => {
+      const next = prev.filter((s) => s !== name);
+      window.localStorage.setItem("xelboard-themes", JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   const money = useCallback(
     (value: number | null | undefined, signed = false) =>
       formatMoney(value, signed, currency),
@@ -130,6 +180,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
         customStrategies,
         addCustomStrategy,
         removeCustomStrategy,
+        customThemes,
+        addCustomTheme,
+        removeCustomTheme,
         t: MESSAGES[locale],
       }}
     >

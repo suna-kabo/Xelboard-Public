@@ -18,6 +18,7 @@ export interface DemoTradePreset {
   rsi14: number;
   nextEarningsDate: string | null;
   sector: string;
+  theme?: string | null;
   executionGrade: string | null;
   disciplineTags: string[];
   disciplineNotes: string;
@@ -130,6 +131,7 @@ export const DEMO_PRESETS: Record<string, DemoTradePreset> = {
     rsi14: 67.4,
     nextEarningsDate: "2027-02-24",
     sector: "Semiconductors",
+    theme: "Semis",
     executionGrade: "A+",
     disciplineTags: ["Followed Plan"],
     disciplineNotes: "Trimmed 20 shares near +3.7R and moved stop to breakeven.",
@@ -152,6 +154,7 @@ export const DEMO_PRESETS: Record<string, DemoTradePreset> = {
     rsi14: 64.1,
     nextEarningsDate: "2027-02-03",
     sector: "Enterprise Software",
+    theme: "AI / Software",
     executionGrade: "A",
     disciplineTags: ["Followed Plan"],
     disciplineNotes: "Holding full size until +3R or 10 EMA break.",
@@ -174,6 +177,7 @@ export const DEMO_PRESETS: Record<string, DemoTradePreset> = {
     rsi14: 36.2,
     nextEarningsDate: null,
     sector: "Hardware",
+    theme: "Semis",
     executionGrade: "A",
     disciplineTags: ["Followed Plan"],
     disciplineNotes: "Short side working smoothly; watching 10 EMA resistance.",
@@ -196,6 +200,7 @@ export const DEMO_PRESETS: Record<string, DemoTradePreset> = {
     rsi14: 61.8,
     nextEarningsDate: null,
     sector: "Fintech",
+    theme: "Crypto",
     executionGrade: "A+",
     disciplineTags: ["Followed Plan"],
     disciplineNotes: "Closed cleanly on first daily close below 10 EMA.",
@@ -218,6 +223,7 @@ export const DEMO_PRESETS: Record<string, DemoTradePreset> = {
     rsi14: 48.0,
     nextEarningsDate: null,
     sector: "Crypto Equities",
+    theme: "Isolated",
     executionGrade: "A",
     disciplineTags: ["Followed Plan"],
     disciplineNotes: "Respected tight stop immediately; kept loss locked to -1.0R.",

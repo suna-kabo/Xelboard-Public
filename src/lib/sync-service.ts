@@ -251,6 +251,7 @@ export async function ingestBrokerFills(
       nextEarningsDate:
         existing?.nextEarningsDate ?? preset?.nextEarningsDate ?? null,
       sector: existing?.sector ?? preset?.sector ?? null,
+      theme: existing?.theme ?? preset?.theme ?? null,
       executionGrade: existing?.executionGrade ?? preset?.executionGrade ?? null,
       disciplineTags: existing?.disciplineTags ?? preset?.disciplineTags ?? [],
       disciplineNotes: existing?.disciplineNotes ?? preset?.disciplineNotes ?? "",

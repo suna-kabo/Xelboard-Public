@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { EnrichedTradeDto } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { StrategySelector } from "./strategy-selector";
+import { ThemeSelector } from "./theme-selector";
 import { formatPct } from "@/lib/format";
 
 interface ManualTradeModalProps {
@@ -29,6 +30,8 @@ export function ManualTradeModal({
   const [shares, setShares] = useState("");
   const [stopLossPrice, setStopLossPrice] = useState("");
   const [entryStrategy, setEntryStrategy] = useState("Breakout");
+  const [theme, setTheme] = useState<string | null>(null);
+  const [maxPosCapPct, setMaxPosCapPct] = useState<number | null>(25);
   const [entryThesis, setEntryThesis] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -56,6 +59,7 @@ export function ManualTradeModal({
           shares: sh,
           stopLossPrice: sl,
           entryStrategy: entryStrategy.trim() || "Unspecified",
+          theme: theme?.trim() || null,
           entryThesis,
         }),
       });
@@ -67,6 +71,7 @@ export function ManualTradeModal({
       setEntryPrice("");
       setShares("");
       setStopLossPrice("");
+      setTheme(null);
       setEntryThesis("");
       onClose();
     } catch {
@@ -210,24 +215,44 @@ export function ManualTradeModal({
                   canCalc && Number.isFinite(sh) && sh > 0
                     ? riskPerShare * sh
                     : null;
+                const stopPct =
+                  canCalc && ep > 0 ? (riskPerShare / ep) * 100 : null;
+                const exceedsCap =
+                  maxPosCapPct != null &&
+                  estPosPct != null &&
+                  estPosPct > maxPosCapPct;
 
                 return (
                   <div className="rounded-lg surface-elevated p-3 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[var(--ink-secondary)]">
                         {t.detail.riskCalc}
+                        {stopPct != null && (
+                          <span className="ml-1.5 font-mono-num text-[var(--ink-primary)]">
+                            · SL {formatPct(stopPct, 2)}
+                          </span>
+                        )}
                       </span>
                       <div className="flex items-center gap-1 font-mono-num">
-                        {[0.5, 1, 1.5, 2].map((pct) => (
+                        {[0.3, 0.5, 1, 1.5, 2].map((pct) => (
                           <button
                             key={pct}
                             type="button"
                             disabled={!canCalc}
                             onClick={() => {
-                              const calcShares = Math.max(
+                              let calcShares = Math.max(
                                 1,
                                 Math.floor((accountEquity * (pct / 100)) / riskPerShare)
                               );
+                              if (maxPosCapPct != null && ep > 0) {
+                                const capShares = Math.max(
+                                  1,
+                                  Math.floor(
+                                    (accountEquity * (maxPosCapPct / 100)) / ep
+                                  )
+                                );
+                                calcShares = Math.min(calcShares, capShares);
+                              }
                               setShares(String(calcShares));
                             }}
                             className="px-2 py-0.5 rounded-full surface-panel border hairline-border text-[11px] hover:border-[var(--ink-primary)] disabled:opacity-40 transition"
@@ -237,6 +262,32 @@ export function ManualTradeModal({
                         ))}
                       </div>
                     </div>
+
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] text-[var(--ink-secondary)]">
+                        {t.detail.maxPosCap}
+                      </span>
+                      <div className="flex items-center gap-1 font-mono-num">
+                        {([20, 25, 35, null] as const).map((cap) => {
+                          const active = maxPosCapPct === cap;
+                          return (
+                            <button
+                              key={cap ?? "off"}
+                              type="button"
+                              onClick={() => setMaxPosCapPct(cap)}
+                              className={`px-2 py-0.5 rounded-full border text-[11px] transition ${
+                                active
+                                  ? "bg-[var(--ink-primary)] text-[var(--bg-canvas)] border-[var(--ink-primary)]"
+                                  : "surface-panel hairline-border text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                              }`}
+                            >
+                              {cap != null ? `${cap}%` : t.detail.noCap}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     {estPosVal != null && (
                       <div className="flex items-center justify-between font-mono-num text-[11px] text-[var(--ink-secondary)]">
                         <span>
@@ -249,6 +300,13 @@ export function ManualTradeModal({
                             {formatPct((estRiskDollar / accountEquity) * 100, 2)})
                           </span>
                         )}
+                      </div>
+                    )}
+
+                    {exceedsCap && (
+                      <div className="text-[11px] font-medium text-amber-400">
+                        {t.detail.capWarning} ({formatPct(estPosPct, 1)} &gt;{" "}
+                        {maxPosCapPct}%)
                       </div>
                     )}
                   </div>
@@ -264,6 +322,13 @@ export function ManualTradeModal({
                   onChange={setEntryStrategy}
                   compact
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
+                  {t.detail.theme}
+                </label>
+                <ThemeSelector value={theme} onChange={setTheme} compact />
               </div>
 
               <div>

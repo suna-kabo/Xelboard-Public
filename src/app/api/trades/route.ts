@@ -14,6 +14,7 @@ const createManualTradeSchema = z.object({
   shares: z.number().positive(),
   stopLossPrice: z.number().positive().nullable().optional(),
   entryStrategy: z.string().min(1).max(60).default("Breakout"),
+  theme: z.string().max(60).nullable().optional(),
   entryThesis: z.string().max(2000).default(""),
   entryDate: z.string().optional(),
 });
@@ -78,6 +79,7 @@ export async function POST(request: NextRequest) {
         direction: parsed.data.direction,
         status: "OPEN",
         entryStrategy: parsed.data.entryStrategy.trim(),
+        theme: parsed.data.theme?.trim() || null,
         entryThesis: parsed.data.entryThesis.trim(),
         entryDate,
         exitDate: null,

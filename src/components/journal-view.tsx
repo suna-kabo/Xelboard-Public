@@ -22,6 +22,7 @@ export type JournalSortKey =
   | "rr"
   | "pnl"
   | "risk"
+  | "stopPct"
   | "hold"
   | "grade";
 
@@ -75,6 +76,8 @@ function getSortValue(tr: EnrichedTradeDto, key: JournalSortKey): number | strin
       return tr.metrics.pnlDollar ?? -999_999;
     case "risk":
       return tr.metrics.riskPct ?? -1;
+    case "stopPct":
+      return tr.metrics.initialStopPct ?? 999;
     case "hold":
       return tr.metrics.holdDays;
     case "grade":
@@ -128,6 +131,7 @@ export function JournalView({
         q &&
         !tr.ticker.toLowerCase().includes(q) &&
         !tr.entryStrategy.toLowerCase().includes(q) &&
+        !(tr.theme ?? "").toLowerCase().includes(q) &&
         !tr.entryThesis.toLowerCase().includes(q)
       ) {
         return false;
@@ -164,10 +168,12 @@ export function JournalView({
       "Direction",
       "Broker",
       "Strategy",
+      "Theme",
       "EntryPrice",
       "ExitOrCurrentPrice",
       "StopLoss",
       "InitialStop",
+      "StopLossPct",
       "EntryEquity",
       "Shares",
       "PositionSizePct",
@@ -187,10 +193,12 @@ export function JournalView({
       tr.direction,
       tr.broker,
       tr.entryStrategy,
+      tr.theme ?? "",
       tr.entryPrice,
       tr.status === "CLOSED" ? (tr.exitPrice ?? "") : (tr.currentPrice ?? ""),
       tr.stopLossPrice ?? "",
       tr.initialStopLossPrice ?? "",
+      tr.metrics.initialStopPct != null ? tr.metrics.initialStopPct.toFixed(2) : "",
       tr.entryAccountEquity ?? "",
       tr.status === "OPEN" ? tr.openShares : tr.totalEntryShares,
       tr.metrics.positionSizePct != null ? tr.metrics.positionSizePct.toFixed(2) : "",
@@ -220,6 +228,7 @@ export function JournalView({
     { key: "rr", label: t.journal.sortRr },
     { key: "pnl", label: t.journal.sortPnl },
     { key: "risk", label: t.journal.sortRisk },
+    { key: "stopPct", label: t.journal.sortStopPct },
     { key: "hold", label: t.journal.sortHold },
     { key: "grade", label: t.journal.sortGrade },
   ];
@@ -477,8 +486,13 @@ export function JournalView({
                           {tr.broker}
                         </span>
                       </div>
-                      <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
-                        {tr.entryStrategy}
+                      <div className="text-xs text-[var(--ink-secondary)] mt-0.5 flex items-center gap-1.5">
+                        <span>{tr.entryStrategy}</span>
+                        {tr.theme && (
+                          <span className="px-1.5 py-0.2 rounded bg-[var(--bg-elevated)] text-[10px]">
+                            {tr.theme}
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -497,15 +511,37 @@ export function JournalView({
                       <div className="font-medium">
                         {formatPrice(tr.stopLossPrice)}
                       </div>
-                      {tr.initialStopLossPrice != null &&
-                        tr.stopLossPrice != null &&
-                        Math.abs(tr.initialStopLossPrice - tr.stopLossPrice) >
-                          0.001 && (
-                          <div className="text-[11px] text-[var(--ink-secondary)]">
-                            {t.columns.origStop}{" "}
-                            {formatPrice(tr.initialStopLossPrice)}
-                          </div>
-                        )}
+                      {(tr.metrics.initialStopPct != null ||
+                        (tr.initialStopLossPrice != null &&
+                          tr.stopLossPrice != null &&
+                          Math.abs(tr.initialStopLossPrice - tr.stopLossPrice) >
+                            0.001)) && (
+                        <div className="text-[11px] text-[var(--ink-secondary)] flex items-center gap-1">
+                          {tr.metrics.initialStopPct != null && (
+                            <span
+                              className={
+                                tr.metrics.initialStopPct <= 2
+                                  ? "text-[var(--signal-bull)]"
+                                  : tr.metrics.initialStopPct > 5
+                                  ? "text-amber-400"
+                                  : ""
+                              }
+                            >
+                              SL {formatPct(tr.metrics.initialStopPct, 1)}
+                            </span>
+                          )}
+                          {tr.initialStopLossPrice != null &&
+                            tr.stopLossPrice != null &&
+                            Math.abs(tr.initialStopLossPrice - tr.stopLossPrice) >
+                              0.001 && (
+                              <span>
+                                {tr.metrics.initialStopPct != null ? "· " : ""}
+                                {t.columns.origStop}{" "}
+                                {formatPrice(tr.initialStopLossPrice)}
+                              </span>
+                            )}
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-3 font-mono-num text-xs whitespace-nowrap">

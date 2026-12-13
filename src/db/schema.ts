@@ -45,6 +45,7 @@ export const trades = pgTable("trades", {
   rsi14: doublePrecision("rsi14"),
   nextEarningsDate: text("next_earnings_date"),
   sector: text("sector"),
+  theme: text("theme"),
   executionGrade: text("execution_grade"),
   disciplineTags: jsonb("discipline_tags").$type<string[]>().notNull().default([]),
   disciplineNotes: text("discipline_notes").notNull().default(""),

@@ -18,6 +18,7 @@ import type { EnrichedTradeDto } from "@/types/journal";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
 import { StrategySelector } from "./strategy-selector";
+import { ThemeSelector } from "./theme-selector";
 import {
   formatDateShort,
   formatPct,
@@ -58,6 +59,7 @@ export function TickerDetailDrawer({
   const [initialStopLossPrice, setInitialStopLossPrice] = useState("");
   const [entryAccountEquity, setEntryAccountEquity] = useState("");
   const [entryStrategy, setEntryStrategy] = useState("");
+  const [theme, setTheme] = useState<string | null>(null);
   const [executionGrade, setExecutionGrade] = useState<string>("");
   const [entryThesis, setEntryThesis] = useState("");
   const [disciplineNotes, setDisciplineNotes] = useState("");
@@ -101,6 +103,7 @@ export function TickerDetailDrawer({
         trade.entryAccountEquity != null ? String(trade.entryAccountEquity) : ""
       );
       setEntryStrategy(trade.entryStrategy ?? "");
+      setTheme(trade.theme ?? null);
       setExecutionGrade(trade.executionGrade ?? "");
       setEntryThesis(trade.entryThesis ?? "");
       setDisciplineNotes(trade.disciplineNotes ?? "");
@@ -141,6 +144,7 @@ export function TickerDetailDrawer({
             initialStopLossPrice: parsedInitialStop,
             entryAccountEquity: parsedEquity,
             entryStrategy: entryStrategy.trim() || "Unspecified",
+            theme: theme?.trim() || null,
             executionGrade: executionGrade || null,
             entryThesis,
             disciplineNotes,
@@ -169,6 +173,7 @@ export function TickerDetailDrawer({
       initialStopLossPrice,
       entryAccountEquity,
       entryStrategy,
+      theme,
       executionGrade,
       entryThesis,
       disciplineNotes,
@@ -188,6 +193,7 @@ export function TickerDetailDrawer({
     initialStopLossPrice,
     entryAccountEquity,
     entryStrategy,
+    theme,
     executionGrade,
     entryThesis,
     disciplineNotes,
@@ -579,6 +585,12 @@ export function TickerDetailDrawer({
                             {formatPct(trade.currentAdrPct, 1)}
                           </span>
                         </div>
+                        <div>
+                          <span className="text-xs text-[var(--ink-secondary)] block mb-1">
+                            {t.detail.stopLossPct}
+                          </span>
+                          <span>{formatPct(trade.metrics.initialStopPct, 2)}</span>
+                        </div>
                       </div>
                     </section>
 
@@ -643,6 +655,19 @@ export function TickerDetailDrawer({
                           onChange={(next) => {
                             markDirty();
                             setEntryStrategy(next);
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-[var(--ink-secondary)] mb-1.5">
+                          {t.detail.theme}
+                        </label>
+                        <ThemeSelector
+                          value={theme}
+                          onChange={(next) => {
+                            markDirty();
+                            setTheme(next);
                           }}
                         />
                       </div>

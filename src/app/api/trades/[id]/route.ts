@@ -11,6 +11,7 @@ const patchTradeSchema = z.object({
   initialStopLossPrice: z.number().positive().nullable().optional(),
   entryAccountEquity: z.number().positive().nullable().optional(),
   entryStrategy: z.string().min(1).max(60).optional(),
+  theme: z.string().max(60).nullable().optional(),
   entryThesis: z.string().max(4000).optional(),
   executionGrade: z.enum(["A+", "A", "B", "C", "F"]).nullable().optional(),
   disciplineTags: z.array(z.string().max(40)).max(12).optional(),
@@ -91,6 +92,10 @@ export async function PATCH(
         initialStopLossPrice: nextInitialStop,
         entryAccountEquity: nextEntryAccountEquity,
         entryStrategy: parsed.data.entryStrategy ?? existing.entryStrategy,
+        theme:
+          parsed.data.theme !== undefined
+            ? parsed.data.theme?.trim() || null
+            : existing.theme,
         entryThesis: parsed.data.entryThesis ?? existing.entryThesis,
         executionGrade:
           parsed.data.executionGrade !== undefined

@@ -8,11 +8,14 @@ import {
   aggregateAnalyticsGroup,
   computeDetailedAnalytics,
   computeDirectionBreakdown,
+  normalizeTheme,
   type AnalyticsGroupRow,
   type DailyPnlPoint,
+  type EntryWindowKey,
   type EquityCurvePoint,
 } from "@/lib/trade-math";
 import { useAppPrefs } from "./providers";
+import { LastTenStrip } from "./last-ten-strip";
 import { formatPct, formatR, getPnlColorClass } from "@/lib/format";
 
 interface AnalyticsViewProps {
@@ -25,7 +28,7 @@ type DirectionFilter = "ALL" | "LONG" | "SHORT";
 type PeriodFilter = "ALL" | "7D" | "30D" | "90D" | "MONTH" | "YTD";
 type ChartMode = "R_DIST" | "EQUITY_CURVE";
 type CurveUnit = "DOLLAR" | "R";
-type StratOrGrade = "STRATEGY" | "GRADE";
+type StratThemeGrade = "STRATEGY" | "THEME" | "GRADE";
 
 function toRefIso(value: string | Date | null | undefined): string {
   if (!value) return "";
@@ -36,11 +39,13 @@ function toRefIso(value: string | Date | null | undefined): string {
 function BreakdownCard({
   title,
   headerRight,
+  topBanner,
   labelHeader,
   rows,
 }: {
   title: string;
   headerRight?: React.ReactNode;
+  topBanner?: React.ReactNode;
   labelHeader: string;
   rows: AnalyticsGroupRow[];
 }) {
@@ -52,6 +57,7 @@ function BreakdownCard({
         <span className="text-sm font-semibold">{title}</span>
         {headerRight}
       </div>
+      {topBanner}
       {rows.length === 0 ? (
         <p className="p-6 text-xs font-mono-num text-[var(--ink-secondary)]">
           {t.analytics.noClosedHint}
@@ -369,13 +375,14 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
   const [brokerFilter, setBrokerFilter] = useState<string>("ALL");
   const [strategyFilter, setStrategyFilter] = useState<string>("ALL");
+  const [themeFilter, setThemeFilter] = useState<string>("ALL");
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("ALL");
   const [monthFilter, setMonthFilter] = useState<string>("ALL");
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
   const [chartMode, setChartMode] = useState<ChartMode>("EQUITY_CURVE");
   const [curveUnit, setCurveUnit] = useState<CurveUnit>("DOLLAR");
-  const [stratOrGrade, setStratOrGrade] = useState<StratOrGrade>("STRATEGY");
+  const [stratOrGrade, setStratOrGrade] = useState<StratThemeGrade>("STRATEGY");
 
   const brokers = useMemo(
     () =>
@@ -388,6 +395,12 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
       Array.from(
         new Set(trades.map((tr) => tr.entryStrategy || "Unspecified"))
       ).sort(),
+    [trades]
+  );
+
+  const themes = useMemo(
+    () =>
+      Array.from(new Set(trades.map((tr) => normalizeTheme(tr.theme)))).sort(),
     [trades]
   );
 
@@ -435,6 +448,9 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
       ) {
         return false;
       }
+      if (themeFilter !== "ALL" && normalizeTheme(tr.theme) !== themeFilter) {
+        return false;
+      }
 
       const refIso = toRefIso(tr.exitDate ?? tr.entryDate);
       const refDateKey = refIso.slice(0, 10);
@@ -461,6 +477,7 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
     directionFilter,
     brokerFilter,
     strategyFilter,
+    themeFilter,
     periodFilter,
     monthFilter,
     fromDate,
@@ -569,6 +586,22 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
               </select>
             )}
 
+            {themes.length > 0 && (
+              <select
+                value={themeFilter}
+                onChange={(e) => setThemeFilter(e.target.value)}
+                aria-label={t.analytics.allThemes}
+                className="px-3 py-1.5 text-xs rounded-full surface-elevated border hairline-border text-[var(--ink-primary)]"
+              >
+                <option value="ALL">{t.analytics.allThemes}</option>
+                {themes.map((th) => (
+                  <option key={th} value={th}>
+                    {th}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {brokers.length > 1 && (
               <select
                 value={brokerFilter}
@@ -663,12 +696,16 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
             />
           </div>
 
-          {(hasCustomDate || periodFilter !== "ALL" || strategyFilter !== "ALL") && (
+          {(hasCustomDate ||
+            periodFilter !== "ALL" ||
+            strategyFilter !== "ALL" ||
+            themeFilter !== "ALL") && (
             <button
               type="button"
               onClick={() => {
                 resetDateFilters();
                 setStrategyFilter("ALL");
+                setThemeFilter("ALL");
               }}
               className="px-2.5 py-1 text-xs rounded-full surface-elevated text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition"
             >
@@ -678,6 +715,8 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
         </div>
       </div>
 
+      <LastTenStrip feedback={detailed.lastTenFeedback} />
+
       {/* Row 1: 4 Hero Spotlight Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="surface-panel rounded-2xl p-5">
@@ -685,7 +724,7 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
             {t.analytics.totalPnl}
           </div>
           <div
-            className={`mt-2 text-2xl font-semibold font-mono-num ${getPnlColorClass(
+            className={`mt-2 text-lg sm:text-2xl font-semibold font-mono-num truncate ${getPnlColorClass(
               detailed.totalPnl
             )}`}
           >
@@ -999,13 +1038,14 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
         </div>
         <div className="surface-panel rounded-2xl p-4">
           <div className="text-xs text-[var(--ink-secondary)]">
-            {t.analytics.avgStopAdr}
+            {t.analytics.medianStopPct}
           </div>
           <div className="mt-1.5 text-lg font-semibold font-mono-num">
-            {formatPct(detailed.avgStopLossAdrPct, 0)}{" "}
-            <span className="text-xs font-normal text-[var(--ink-secondary)]">
-              ({formatPct(detailed.avgStopDistancePct, 1)})
-            </span>
+            {formatPct(detailed.medianInitialStopPct, 2)}
+          </div>
+          <div className="mt-1 text-[11px] font-mono-num text-[var(--ink-secondary)]">
+            {t.analytics.stopUnder2}: {formatPct(detailed.stopUnder2PctRate, 0)} ·{" "}
+            {t.analytics.adrUnder50}: {formatPct(detailed.stopAdrUnder50Rate, 0)}
           </div>
         </div>
         <div className="surface-panel rounded-2xl p-4">
@@ -1013,10 +1053,11 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
             {t.analytics.avgRiskPct}
           </div>
           <div className="mt-1.5 text-lg font-semibold font-mono-num">
-            {formatPct(detailed.avgRiskPct, 2)}{" "}
-            <span className="text-xs font-normal text-[var(--ink-secondary)]">
-              (ADR {formatPct(detailed.avgAdrPct, 1)})
-            </span>
+            {formatPct(detailed.avgRiskPct, 2)}
+          </div>
+          <div className="mt-1 text-[11px] font-mono-num text-[var(--ink-secondary)]">
+            ADR {formatPct(detailed.avgAdrPct, 1)} · {t.analytics.dayZeroStop}{" "}
+            {formatPct(detailed.dayZeroStopOutRate, 0)}
           </div>
         </div>
       </div>
@@ -1031,7 +1072,7 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">{t.analytics.stopAdrEdge}</span>
             <span className="text-[11px] font-mono-num text-[var(--ink-secondary)]">
-              ≤ 70% vs &gt; 70%
+              ≤ 50% vs &gt; 50%
             </span>
           </div>
 
@@ -1100,7 +1141,100 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
         </section>
       </div>
 
-      {/* Row 5: Full-Width Monthly Breakdown + 2-Column Strategy/Grade & Direction */}
+      {/* Row 4.5: C/F-Game Drag + Entry Window (ET) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="surface-panel rounded-2xl overflow-hidden h-full flex flex-col">
+          <div className="h-[52px] px-4 border-b hairline-border flex items-center justify-between gap-2 shrink-0">
+            <span className="text-sm font-semibold">{t.analytics.cGameDrag}</span>
+            <span className="text-[11px] font-mono-num text-[var(--ink-secondary)]">
+              {detailed.cGameDrag.cfCount} / {detailed.cGameDrag.gradedCount} (
+              {formatPct(detailed.cGameDrag.cfPctOfGraded, 0)})
+            </span>
+          </div>
+          {detailed.cGameDrag.gradedCount === 0 ? (
+            <p className="p-6 text-xs text-[var(--ink-secondary)]">
+              {t.analytics.noCfHint}
+            </p>
+          ) : (
+            <div className="row-divide flex-1 text-xs">
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <span className="text-[var(--ink-secondary)]">
+                  {t.analytics.cfTrades}
+                </span>
+                <span className="font-mono-num font-semibold">
+                  {detailed.cGameDrag.cfCount} (
+                  {formatPct(detailed.cGameDrag.cfPctOfGraded, 1)})
+                </span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <span className="text-[var(--ink-secondary)]">
+                  {t.analytics.cfCost}
+                </span>
+                <span
+                  className={`font-mono-num font-semibold ${getPnlColorClass(
+                    detailed.cGameDrag.cfPnl
+                  )}`}
+                >
+                  {money(detailed.cGameDrag.cfPnl, true)}
+                  {detailed.cGameDrag.cfR != null
+                    ? ` (${formatR(detailed.cGameDrag.cfR)})`
+                    : ""}
+                </span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <span className="text-[var(--ink-secondary)]">
+                  {t.analytics.aGamePnl}
+                </span>
+                <span
+                  className={`font-mono-num font-semibold ${getPnlColorClass(
+                    detailed.cGameDrag.aGamePnl
+                  )}`}
+                >
+                  {money(detailed.cGameDrag.aGamePnl, true)}
+                </span>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-2 bg-[var(--bg-elevated)]/40">
+                <span className="font-medium text-[var(--ink-primary)]">
+                  {t.analytics.withoutCf}
+                </span>
+                <span
+                  className={`font-mono-num font-semibold ${getPnlColorClass(
+                    detailed.cGameDrag.pnlWithoutCf
+                  )}`}
+                >
+                  {money(detailed.cGameDrag.pnlWithoutCf, true)}
+                </span>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <BreakdownCard
+          title={t.analytics.entryWindow}
+          headerRight={
+            <span className="text-[11px] font-mono-num text-[var(--ink-secondary)]">
+              {t.analytics.dayZeroStop}:{" "}
+              {formatPct(detailed.dayZeroStopOutRate, 0)} (
+              {detailed.dayZeroStopOutCount})
+            </span>
+          }
+          labelHeader={t.analytics.entryWindow}
+          rows={detailed.entryWindowBreakdown.map((row) => {
+            const labelMap: Record<EntryWindowKey, string> = {
+              FIRST_15M: t.analytics.windowFirst15m,
+              OPEN_2H: t.analytics.windowOpen2h,
+              MIDDAY_CLOSE: t.analytics.windowMidday,
+              EXTENDED: t.analytics.windowExtended,
+            };
+            return {
+              ...row,
+              key: labelMap[row.key as EntryWindowKey] ?? row.key,
+            };
+          })}
+        />
+      </div>
+
+      {/* Row 5: Full-Width Monthly Breakdown + 2-Column Strategy/Theme/Grade & Direction */}
       <BreakdownCard
         title={t.analytics.monthlyBreakdown}
         labelHeader={t.analytics.colMonth}
@@ -1112,6 +1246,8 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
           title={
             stratOrGrade === "STRATEGY"
               ? t.analytics.strategyBreakdown
+              : stratOrGrade === "THEME"
+              ? t.analytics.themeBreakdown
               : t.analytics.gradeBreakdown
           }
           headerRight={
@@ -1129,6 +1265,17 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
               </button>
               <button
                 type="button"
+                onClick={() => setStratOrGrade("THEME")}
+                className={`px-2.5 py-0.5 rounded-full transition ${
+                  stratOrGrade === "THEME"
+                    ? "surface-panel font-medium text-[var(--ink-primary)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {t.analytics.colTheme}
+              </button>
+              <button
+                type="button"
                 onClick={() => setStratOrGrade("GRADE")}
                 className={`px-2.5 py-0.5 rounded-full transition ${
                   stratOrGrade === "GRADE"
@@ -1140,12 +1287,57 @@ export function AnalyticsView({ trades }: AnalyticsViewProps) {
               </button>
             </div>
           }
+          topBanner={
+            stratOrGrade === "THEME" ? (
+              <div className="px-4 py-2.5 border-b hairline-border grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-[var(--bg-elevated)]/30">
+                {[
+                  {
+                    label: t.analytics.inTheme,
+                    row: detailed.themeEdge.inTheme,
+                  },
+                  {
+                    label: t.analytics.isolated,
+                    row: detailed.themeEdge.isolated,
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-lg surface-elevated px-3 py-2 flex items-center justify-between gap-2 font-mono-num"
+                  >
+                    <span className="font-sans text-[11px] text-[var(--ink-secondary)] truncate">
+                      {item.label}
+                    </span>
+                    <span
+                      className={`text-xs font-semibold whitespace-nowrap ${getPnlColorClass(
+                        item.row?.totalPnl ?? null
+                      )}`}
+                    >
+                      {item.row
+                        ? `${formatR(item.row.avgR)} · ${money(
+                            item.row.totalPnl,
+                            true
+                          )}`
+                        : "—"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : undefined
+          }
           labelHeader={
             stratOrGrade === "STRATEGY"
               ? t.analytics.colStrategy
+              : stratOrGrade === "THEME"
+              ? t.analytics.colTheme
               : t.analytics.colGrade
           }
-          rows={stratOrGrade === "STRATEGY" ? strategyRows : gradeRows}
+          rows={
+            stratOrGrade === "STRATEGY"
+              ? strategyRows
+              : stratOrGrade === "THEME"
+              ? detailed.themeBreakdown
+              : gradeRows
+          }
         />
         <BreakdownCard
           title={t.analytics.directionBreakdown}

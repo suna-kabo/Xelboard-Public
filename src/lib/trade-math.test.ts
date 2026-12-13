@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  classifyEntryWindow,
   computeAdrPct,
   computeDetailedAnalytics,
   computeDirectionBreakdown,
@@ -43,6 +44,7 @@ function makeTrade(overrides: Partial<TradeRow> = {}): TradeRow {
     rsi14: 68,
     nextEarningsDate: null,
     sector: "Semiconductors",
+    theme: null,
     executionGrade: "A",
     disciplineTags: [],
     disciplineNotes: "",
@@ -509,5 +511,125 @@ describe("computePortfolioSummary", () => {
     expect(detailed.stopAdrComparison.tight?.winRate).toBe(100);
     expect(detailed.stopAdrComparison.wide?.count).toBe(1);
     expect(detailed.stopAdrComparison.wide?.winRate).toBe(0);
+  });
+
+  it("computes Martin Luk playbook metrics: initialStopPct, median stop, last10 regime, C/F drag, entry window, day-0 stop-out, and theme edge", () => {
+    // 2026-12-01 is EST (UTC-5): 14:35Z = 09:35 ET (FIRST_15M), 15:00Z = 10:00 ET (OPEN_2H), 18:00Z = 13:00 ET (MIDDAY_CLOSE)
+    expect(classifyEntryWindow("2026-12-01T14:35:00Z")).toBe("FIRST_15M");
+    expect(classifyEntryWindow("2026-12-01T15:00:00Z")).toBe("OPEN_2H");
+    expect(classifyEntryWindow("2026-12-01T18:00:00Z")).toBe("MIDDAY_CLOSE");
+    expect(classifyEntryWindow("2026-12-01T12:00:00Z")).toBe("EXTENDED");
+
+    const t1 = makeTrade({
+      id: "m1",
+      ticker: "NVDA",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 112,
+      totalEntryShares: 100,
+      stopLossPrice: 99,
+      initialStopLossPrice: 98.5, // 1.5% initialStopPct even after stop moved to 99
+      entryAdrPct: 5.0, // 1.5% / 5.0% = 30% ADR (<= 50%)
+      realizedPnl: 1200,
+      theme: "Semis",
+      executionGrade: "A+",
+      entryDate: new Date("2026-12-01T15:00:00Z"), // 10:00 ET -> OPEN_2H
+      exitDate: new Date("2026-12-05T15:00:00Z"),
+    });
+
+    const t2 = makeTrade({
+      id: "m2",
+      ticker: "CHOP",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 96,
+      totalEntryShares: 100,
+      stopLossPrice: 96,
+      initialStopLossPrice: 96, // 4.0% initialStopPct (> 2%)
+      entryAdrPct: 5.0, // 80% ADR (> 50%)
+      realizedPnl: -400,
+      theme: "Isolated",
+      executionGrade: "C",
+      entryDate: new Date("2026-12-02T14:35:00Z"), // 09:35 ET -> FIRST_15M
+      exitDate: new Date("2026-12-02T15:10:00Z"), // same-day stop out (holdDays = 0)
+    });
+
+    const t3 = makeTrade({
+      id: "m3",
+      ticker: "PLTR",
+      status: "CLOSED",
+      openShares: 0,
+      entryPrice: 100,
+      exitPrice: 98,
+      totalEntryShares: 100,
+      stopLossPrice: 98,
+      initialStopLossPrice: 98, // 2.0% initialStopPct (<= 2%)
+      entryAdrPct: 4.0, // 50% ADR (<= 50%)
+      realizedPnl: -200,
+      theme: "AI / Software",
+      executionGrade: "F",
+      entryDate: new Date("2026-12-03T18:00:00Z"), // 13:00 ET -> MIDDAY_CLOSE
+      exitDate: new Date("2026-12-04T18:00:00Z"),
+    });
+
+    const enriched = [t1, t2, t3].map((t) => ({
+      ...t,
+      metrics: computeTradeMetrics(t, defaultSettings),
+    }));
+
+    expect(enriched[0].metrics.initialStopPct).toBeCloseTo(1.5, 4);
+    expect(enriched[1].metrics.initialStopPct).toBeCloseTo(4.0, 4);
+    expect(enriched[2].metrics.initialStopPct).toBeCloseTo(2.0, 4);
+
+    const d = computeDetailedAnalytics(enriched);
+    // initial stops sorted: [1.5, 2.0, 4.0] -> median 2.0
+    expect(d.medianInitialStopPct).toBeCloseTo(2.0, 4);
+    expect(d.stopUnder2PctRate).toBeCloseTo((2 / 3) * 100, 3);
+    expect(d.stopAdrUnder50Rate).toBeCloseTo((2 / 3) * 100, 3);
+
+    // 50% ADR threshold puts t1 (30%) and t3 (50%) in TIGHT, t2 (80%) in WIDE
+    expect(d.stopAdrComparison.tight?.count).toBe(2);
+    expect(d.stopAdrComparison.wide?.count).toBe(1);
+
+    // C/F drag
+    expect(d.cGameDrag.cfCount).toBe(2);
+    expect(d.cGameDrag.gradedCount).toBe(3);
+    expect(d.cGameDrag.cfPnl).toBeCloseTo(-600, 4);
+    expect(d.cGameDrag.cfR).toBeCloseTo(-2.0, 4);
+    expect(d.cGameDrag.aGamePnl).toBeCloseTo(1200, 4);
+    expect(d.cGameDrag.pnlWithoutCf).toBeCloseTo(1200, 4);
+
+    // Day-0 stop-out rate (1 out of 3 non-BE trades)
+    expect(d.dayZeroStopOutCount).toBe(1);
+    expect(d.dayZeroStopOutRate).toBeCloseTo((1 / 3) * 100, 3);
+
+    // Entry windows & theme edge
+    expect(d.entryWindowBreakdown.map((r) => r.key)).toEqual([
+      "FIRST_15M",
+      "OPEN_2H",
+      "MIDDAY_CLOSE",
+    ]);
+    expect(d.themeEdge.inTheme?.count).toBe(2);
+    expect(d.themeEdge.inTheme?.totalPnl).toBeCloseTo(1000, 4);
+    expect(d.themeEdge.isolated?.count).toBe(1);
+    expect(d.themeEdge.isolated?.totalPnl).toBeCloseTo(-400, 4);
+
+    // Last 10 CAUTION signal when >= 70% of >= 5 closed trades lose
+    const sevenLosses = Array.from({ length: 7 }, (_, idx) =>
+      makeTrade({
+        id: `loss-${idx}`,
+        ticker: `L${idx}`,
+        status: "CLOSED",
+        openShares: 0,
+        realizedPnl: -100,
+        entryDate: new Date(`2026-12-${String(idx + 1).padStart(2, "0")}T15:00:00Z`),
+        exitDate: new Date(`2026-12-${String(idx + 1).padStart(2, "0")}T16:00:00Z`),
+      })
+    ).map((t) => ({ ...t, metrics: computeTradeMetrics(t, defaultSettings) }));
+    const caution = computeDetailedAnalytics(sevenLosses).lastTenFeedback;
+    expect(caution.losses).toBe(7);
+    expect(caution.status).toBe("CAUTION");
   });
 });

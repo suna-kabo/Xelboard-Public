@@ -4,8 +4,10 @@ import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowDown, ArrowUp, ArrowUpDown, Plus, RefreshCw } from "lucide-react";
 import type { EnrichedTradeDto, PortfolioSummary, SettingsRow } from "@/types/journal";
+import { computeDetailedAnalytics } from "@/lib/trade-math";
 import { useAppPrefs } from "./providers";
 import { DirectionBadge, ExitStatusBadge } from "./status-badge";
+import { LastTenStrip } from "./last-ten-strip";
 import {
   formatDateShort,
   formatPct,
@@ -131,6 +133,13 @@ export function PositionsView({
       pct: tr.metrics.positionSizePct ?? 0,
       color: ALLOCATION_COLORS[i % ALLOCATION_COLORS.length],
     }));
+
+  const lastTenFeedback = useMemo(
+    () =>
+      computeDetailedAnalytics(trades.filter((tr) => tr.status === "CLOSED"))
+        .lastTenFeedback,
+    [trades]
+  );
 
   return (
     <div className="space-y-5">
@@ -287,6 +296,8 @@ export function PositionsView({
         </div>
       )}
 
+      <LastTenStrip feedback={lastTenFeedback} />
+
       {openTrades.length === 0 ? (
         trades.length > 0 ? (
           <div className="surface-panel rounded-2xl p-10 text-center space-y-3">
@@ -406,8 +417,13 @@ export function PositionsView({
                             {trade.broker}
                           </span>
                         </div>
-                        <div className="mt-1 text-xs text-[var(--ink-secondary)]">
-                          {trade.entryStrategy}
+                        <div className="mt-1 text-xs text-[var(--ink-secondary)] flex items-center gap-1.5">
+                          <span>{trade.entryStrategy}</span>
+                          {trade.theme && (
+                            <span className="px-1.5 py-0.2 rounded bg-[var(--bg-elevated)] text-[10px]">
+                              {trade.theme}
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -445,7 +461,7 @@ export function PositionsView({
                                 {formatPrice(trade.initialStopLossPrice)}
                               </span>
                             )}{" "}
-                          · Dist {formatPct(trade.metrics.stopDistancePct, 1)} · Stop ADR{" "}
+                          · SL {formatPct(trade.metrics.initialStopPct, 1)} · Stop ADR{" "}
                           {formatPct(trade.metrics.stopLossAdrPct, 0)}
                         </div>
                       </td>
